@@ -15,7 +15,7 @@ The [implementing-chopin-plans skill](../skills/implementing-chopin-plans/SKILL.
 
 Clicking **Build plan** in the document header drafts tasks whenever the document has no tasks for its current revision or its previous build was returned for changes. Opening the **Build** tab on its own never drafts or starts a build.
 
-**Build plan's draft never starts by itself.** Once the Planner has saved the tasks, the header slot reads **Approve plan** and the Build tab opens on a **Ready for review** card listing them; nothing is approved and the graph stays a draft. Pressing **Approve plan** (in the header or on the card) sends the reviewed graph version and revision to `POST /api/channels/:id/implementation`, which approves exactly that draft and queues it in one durable commit, with the same refusals as a build (machine offline, no workspace, accepted comments, required investigations). An edit to the document before approval makes the draft stale: the header goes back to **Build plan**, which drafts the tasks again, and an approval of the stale tasks is refused. A chosen machine that is offline dims both buttons.
+**Build plan's draft never starts by itself.** Once the Planner has saved the tasks, the header slot reads **Review plan** and the Build tab opens on a **Ready for review** card listing them; nothing is approved and the graph stays a draft. **Review plan** only opens Build, so the two ways on from the tasks, **Approve plan** and **Create issues**, are seen side by side. Pressing **Approve plan** on the card sends the reviewed graph version and revision to `POST /api/channels/:id/implementation`, which approves exactly that draft and queues it in one durable commit, with the same refusals as a build (machine offline, no workspace, accepted comments, required investigations). With **Also track as GitHub issues** ticked beside it, the press first makes the tasks issues (as [Export as GitHub issues](#export-as-github-issues) describes, with no assignees) and then approves the same version, so the build's pull requests can close them. An edit to the document before approval makes the draft stale: the header goes back to **Build plan**, which drafts the tasks again, and an approval of the stale tasks is refused. A chosen machine that is offline dims the card's **Approve plan** and says why on the card; **Review plan** stays pressable, since reading the tasks needs no machine.
 
 - **What blocks Build plan.** The button stays disabled (with a tooltip explaining why) while the document is empty, has accepted comments that have not yet been incorporated into the prose, has unfinished required investigations, or its plan is a draft (see [Draft or ready to build](#draft-or-ready-to-build)). Clicking a blocked Build jumps to the blocking investigation card.
 - **What does not block Build plan.** Unanswered or reopened Decisions never block a build (see [Open decisions never block a build](#open-decisions-never-block-a-build)).
@@ -187,6 +187,16 @@ This needs the App's Issues permission at **Read and write**. GitHub also lists 
 write for assigning Copilot; without it only that assignment fails, and its task says so. The
 Planner never writes issues. The record lives in `apps/server/src/tasks/issues.ts` and is restored
 strictly: an invalid stored export rejects the document rather than being dropped.
+
+With Issues only **Read**, GitHub still lets the App open and link issues on a repository whose
+issues the presser can write, but refuses to assign them. Chopin checks the installation's
+permissions before it starts: it makes and links the issues, skips every assignment, and records
+on the export that the issues are made but not assigned, with what to change (Issues: Read and
+write, accepted on the installation) before pressing **Create missing issues**.
+
+A build of tasks that have issues hands the coding agent their numbers: `read_implementation`
+returns `issues` (the parent and each task's issue number and URL), and the agent is told to
+write `Closes #<number>` in the body of the task's pull request, so merging it closes the issue.
 
 ## Lock behavior
 
