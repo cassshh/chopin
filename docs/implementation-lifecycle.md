@@ -5,7 +5,7 @@ Chopin lets teams turn a technical plan into tracked implementation work on a co
 ## Actors
 
 - **Planner.** Reads the latest document and drafts or updates the task list with `read_implementation_graph` and `edit_implementation_graph`.
-- **A person (or write-authorized MCP caller).** Clicking **Build plan** in the document header (or calling MCP `build_plan` / `orchestrate build`) approves the drafted tasks and queues the build on the machine selected for the document (your own machine or a teammate's shared machine).
+- **A person (or write-authorized MCP caller).** Clicking **Build plan** in the document header asks the Planner for the tasks and stops for review. Clicking **Approve plan** (or calling MCP `build_plan` / `orchestrate build`) approves exactly the drafted tasks and queues the build on the machine selected for the document (your own machine or a teammate's shared machine).
 - **Connected machine (`chopin` CLI).** Checks out the exact base commit in an isolated microVM workspace, launches the coding agent over ACP, claims the approved task graph, and provides run-scoped MCP tools pinned to that document and run.
 - **External coding agent (`/mcp`).** Any write-authorized coding agent can also connect directly to `/mcp`, read an approved task graph, and run through the task lifecycle on its own.
 
@@ -15,9 +15,11 @@ The [implementing-chopin-plans skill](../skills/implementing-chopin-plans/SKILL.
 
 Clicking **Build plan** in the document header drafts tasks whenever the document has no tasks for its current revision or its previous build was returned for changes. Opening the **Build** tab on its own never drafts or starts a build.
 
+**Build plan's draft never starts by itself.** Once the Planner has saved the tasks, the header slot reads **Approve plan** and the Build tab opens on a **Ready for review** card listing them; nothing is approved and the graph stays a draft. Pressing **Approve plan** (in the header or on the card) sends the reviewed graph version and revision to `POST /api/channels/:id/implementation`, which approves exactly that draft and queues it in one durable commit, with the same refusals as a build (machine offline, no workspace, accepted comments, required investigations). An edit to the document before approval makes the draft stale: the header goes back to **Build plan**, which drafts the tasks again, and an approval of the stale tasks is refused. A chosen machine that is offline dims both buttons.
+
 - **What blocks Build plan.** The button stays disabled (with a tooltip explaining why) while the document is empty, has accepted comments that have not yet been incorporated into the prose, has unfinished required investigations, or its plan is a draft (see [Draft or ready to build](#draft-or-ready-to-build)). Clicking a blocked Build jumps to the blocking investigation card.
 - **What does not block Build plan.** Unanswered or reopened Decisions never block a build (see [Open decisions never block a build](#open-decisions-never-block-a-build)).
-- **Status display.** Once clicked, the header button becomes a live status badge: **Breaking into tasks…**, **Building 3 of 8**, **Built**, **N changes to build**, **Building changes…**, or **Build stopped** / **Build failed** with **Retry**.
+- **Status display.** Once **Approve plan** is clicked, the header button becomes a live status badge: **Breaking into tasks…**, **Building 3 of 8**, **Built**, **N changes to build**, **Building changes…**, or **Build stopped** / **Build failed** with **Retry**.
 - **Incremental rebuilds.** After a build completes, Chopin records the built document text. Subsequent edits show as **N changes to build**, and clicking **Build** queues a rebuild onto the existing pull requests without requiring a separate task review. Under `LIVE_BUILD=on`, rebuilds start automatically once edits settle.
 - **Deduplication.** Only one task-drafting turn runs per document at a time. If two people click **Build plan** together, Chopin starts a single drafting turn and posts one quiet system notice in Chat naming who started it. Task drafting is not available on child documents.
 
