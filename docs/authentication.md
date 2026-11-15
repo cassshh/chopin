@@ -33,7 +33,7 @@ Pull requests:   Read and write
 Workflows:       Read and write
 Checks:          Read-only
 Commit statuses: Read-only
-Issues:          Read-only
+Issues:          Read and write
 Metadata:        Read-only (automatic)
 ```
 
@@ -43,12 +43,12 @@ Metadata:        Read-only (automatic)
 | Pull requests              | Previewing linked pull requests and running Planner pull request tools. Machines open draft PRs. |
 | Workflows                  | Letting paired machines push changes to `.github/workflows`.                                     |
 | Checks and Commit statuses | Letting the Planner inspect CI checks and statuses on pull requests.                             |
-| Issues                     | Previewing linked GitHub issues. Without it, issue links appear as plain links.                  |
+| Issues                     | Previewing linked GitHub issues, and Build's Create issues as the person who pressed it.         |
 | Metadata                   | Granted automatically to every GitHub App.                                                       |
 
 ### Who writes to repositories
 
-Chopin's server never pushes to a repository itself. Only work running on a paired machine pushes branches or opens pull requests, acting as the App's bot account. Before minting a one-hour, single-repository installation token with the App's private key, the server checks that the person requesting the work has push access to that repository. See [GitHub App identity](github-app-identity.md) to set this up.
+Chopin's server never pushes code to a repository. The one thing it writes there is issues: Build's **Create issues** makes a document's tasks into a parent issue and sub-issues, with the GitHub login of the writer who pressed it (see [Export as GitHub issues](implementation-lifecycle.md#export-as-github-issues)). Only work running on a paired machine pushes branches or opens pull requests, acting as the App's bot account. Before minting a one-hour, single-repository installation token with the App's private key, the server checks that the person requesting the work has push access to that repository. See [GitHub App identity](github-app-identity.md) to set this up.
 
 ### Organization admission
 
