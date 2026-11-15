@@ -97,7 +97,7 @@ See [Remote Planner](hosted-agent.md#remote-planner) and [Agent connection](agen
 - Outbound HTTPS to GitHub and your chosen model provider.
 - When `AGENT` is on (default) or `CONVERSATION_PLAN=on`, a server-side classifier key (`OPENAI_API_KEY` or `JEV_API_KEY`) for [Decisions](#decisions).
 - A GitHub App owned by your deployment, and at least one user with repository push/admin access.
-- Active Copilot entitlements (for `copilot-sdk`) or model credentials (for `atomic`), plus verified access to GitHub's Copilot MCP `web_search` tool if using `/research`.
+- Active Copilot entitlements (for `copilot-sdk`) or model credentials (for `atomic`), plus verified access to GitHub's Copilot MCP `web_search` tool if using `/research` (or `WEB_SEARCH_PROVIDER=gemini` with `GEMINI_API_KEY`; see [Web search with Gemini](#web-search-with-gemini)).
 
 ## Register the GitHub App
 
@@ -193,6 +193,9 @@ Keep secrets in your platform's secret manager or a `0600` environment file outs
 | `DECISIONS_TIMEOUT_MS`            | `30000`             | Per-request classifier timeout in ms (100 to 60000).                                                                                                                                                        |
 | `OPENAI_API_KEY`                  | unset               | Server-only OpenAI key for decisions and optional voice transcription.                                                                                                                                      |
 | `JEV_API_KEY`                     | unset               | Server-only TypeSafe Jev key for decisions.                                                                                                                                                                 |
+| `GEMINI_API_KEY`                  | unset               | Server-only Gemini API key, for `WEB_SEARCH_PROVIDER=gemini` and `DECISIONS_MODEL=google-decisions/gemini-decision-1`.                                                                                      |
+| `WEB_SEARCH_PROVIDER`             | `copilot`           | `copilot` (GitHub's Copilot MCP `web_search`, each person's token) or `gemini` (Google Search grounding on `GEMINI_API_KEY`); see [Web search with Gemini](#web-search-with-gemini).                        |
+| `WEB_SEARCH_MODEL`                | `gemini-3.8-flash`  | Gemini model `WEB_SEARCH_PROVIDER=gemini` asks; must support Google Search grounding.                                                                                                                       |
 | `CONNECTOR_VERSION`               | bundled CLI version | `chopin` CLI version recommended by `/api/connector/version` and installed by `chopin update` (defaults to `apps/connector/package.json`).                                                                  |
 | `CHOPIN_SETUP_AGENTS`             | unset               | JSON array of custom setup entries shown first on the Machines page (see [Setup agents](#setup-agents)).                                                                                                    |
 | `CHOPIN_BUILD_RESUME_MS`          | `600000`            | Time in ms a running build waits for its machine: after startup, to resume an interrupted build, and past a build's last heartbeat before it ends as disconnected or stopped responding (1000 to 3600000).  |
@@ -210,6 +213,39 @@ Group turn-taking, reply checks, conversation-derived Decision cards, research o
 | `cloudflare-workers-ai/@cf/cloudflare/clef` | `CLOUDFLARE_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` |
 
 See Atomic's [classifier models docs](https://github.com/bastani-inc/atomic/blob/main/packages/coding-agent/docs/models.md#use-classifier-models) for other supported classifiers. Keys come strictly from server environment variables (never saved Atomic logins), while `$ATOMIC_CODING_AGENT_DIR/models.json` can override provider base URLs. `CONVERSATION_INITIATIVE_MODEL` can optionally pick a separate classifier for group turn-taking.
+
+### Web search with Gemini
+
+Public web research (`/research`, and Research on a decision) normally searches with GitHub's
+Copilot MCP `web_search` tool, called with each person's own GitHub token. Where GitHub does not
+offer that tool to your accounts, set `WEB_SEARCH_PROVIDER=gemini` to answer `web_search` with
+Gemini and Google Search grounding instead:
+
+```bash
+WEB_SEARCH_PROVIDER=gemini
+GEMINI_API_KEY=...
+#WEB_SEARCH_MODEL=gemini-3.8-flash
+```
+
+The research worker sees the same tool, with the same per-attempt budget (at most four calls, each
+timed out) and the same rule that it may cite only URLs the search returned. Gemini names its
+sources by `vertexaisearch.cloud.google.com` redirect links; Chopin follows each one once to the
+page it points to and offers that page's own HTTPS URL as the citable source, leaving out any it
+cannot resolve. A grounded answer usually takes seconds rather than GitHub's minutes.
+
+Know what changes with it:
+
+- **The credential is the deployment's, not the person's.** Every admitted writer's searches run
+  on `GEMINI_API_KEY` and count against its project's quota and billing. The person's GitHub
+  research authorization is still checked before each call.
+- **Queries go to Google.** The worker sends the questions it derives from the research brief, so
+  a brief's wording can reach Google Search. With `WEB_SEARCH_PROVIDER=copilot` it reaches GitHub
+  instead.
+- **Google's terms for grounding apply** to how results are used and shown; check them for your
+  deployment.
+
+The startup line names the provider: `web research: on (Gemini Google Search, gemini-3.8-flash,
+on GEMINI_API_KEY)`.
 
 ### Setup agents
 
@@ -435,7 +471,8 @@ PostgreSQL holds one renewable `chopin:writer` lease (30-second TTL, renewed eve
   chopin: web_search unavailable at connect - local:connect:mcp-client:http:401 in 180ms; credential: GitHub App user access token (ghu_); MCPClientError: ...
   ```
 
-  Verify the user's Copilot plan and organization MCP/web-search policies. If the endpoint keeps rejecting App user tokens, set `WEB_RESEARCH=off` until resolved.
+  Verify the user's Copilot plan and organization MCP/web-search policies. If the endpoint keeps rejecting App user tokens, set `WEB_RESEARCH=off` until resolved. Where the endpoint withholds `web_search` from your accounts (for example, an organization's Copilot policy turns off "Copilot can search the web"), `WEB_SEARCH_PROVIDER=gemini` searches without it; see [Web search with Gemini](#web-search-with-gemini).
+- **Gemini web search fails:** A failed Gemini call is logged by its status alone, as `chopin: web_search failed - local:request:gemini:http:429`. A 429 means the key's project has no Google Search grounding quota left (check it in Google AI Studio); a 404 that the model in `WEB_SEARCH_MODEL` is not offered to the key; a 400 or 403 that the key is invalid or restricted.
 - **MCP returns 401 or 403:** `401` means an invalid or expired GitHub bearer token; `403` means the user failed instance admission or sent a mismatched `Origin` header. Repository access errors return an MCP tool error with `repository-forbidden` (see [Local agent MCP](local-agent-mcp.md)).
 
 ## Related references

@@ -302,7 +302,7 @@ Private workers declare an empty tool list (`activeTools: []`), giving them zero
 
 ### Public research worker
 
-Only the public evidence worker receives the `web_search` tool (via GitHub MCP), and it receives **only** the submitted brief with zero private document content. Accepted citations must be canonical public HTTPS URLs returned in tool citation metadata (bare URLs typed by the model are ignored), and Chopin never fetches cited URLs itself. Never combine private document context and web search in the same worker.
+Only the public evidence worker receives the `web_search` tool (via GitHub MCP, or Gemini's Google Search grounding under `WEB_SEARCH_PROVIDER=gemini` in `harness/gemini-search.ts`; both share one budget, timeout and failure path in `budgetedWebSearch`, `harness/web-search.ts`), and it receives **only** the submitted brief with zero private document content. Accepted citations must be canonical public HTTPS URLs returned in tool citation metadata (bare URLs typed by the model are ignored), and Chopin never fetches cited URLs itself. Never combine private document context and web search in the same worker.
 
 ### Executor-owned limits
 
