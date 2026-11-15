@@ -55,6 +55,8 @@ function build(view: PlanStateView): BuildPlan {
 		needsAgent: false,
 		busy: false,
 		press: noop,
+		approve: noop,
+		retry: noop,
 		rebuild: noop,
 		rebuildNeedsAgent: false,
 		rebuilding: false,
