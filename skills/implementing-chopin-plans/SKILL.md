@@ -46,6 +46,10 @@ state.
   them, or try to answer or close them. Proceed using your best judgment, append the returned
   `pullRequestSection` verbatim to the end of each PR body, and add a short note after each item
   stating what you assumed.
+- **Close task issues from their PRs.** If `read_implementation` returns `issues`, the tasks are
+  GitHub issues: in the body of the PR that implements a task, add a line `Closes #<number>` with
+  that task's `issues.tasks[<task id>].number`, so GitHub links the PR and closes the issue when it
+  merges.
 - **Stay strictly in scope.** Make only the changes required by the active task. Do not edit the
   Chopin plan or graph directly, and do not launch a nested top-level coding-agent CLI session.
 - **Stop immediately when the lifecycle requires it.** If Chopin transitions to a blocker or asks
