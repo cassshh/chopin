@@ -2391,6 +2391,7 @@ export function RoomWorkspace(
 								canEdit={!!workspaceCanEdit && shownConnected}
 								comments={acceptedComments}
 								onPlanAction={planChange.request}
+								machineOffline={offlineChoice(machineChoice.state)}
 								onShowDocument={() => selectDestination("plan")}
 								room={room}
 								userId={userId}
