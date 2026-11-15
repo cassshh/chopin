@@ -1565,6 +1565,7 @@ export async function readStored(
 	conversationPlan?: ConversationPlan.State;
 	planSources?: PlanSource[];
 	planState?: PlanState;
+	issues?: IssueExport;
 }> {
 	let restored = await restoreHosted(loaded.channel.id, loaded);
 	try {
@@ -1588,6 +1589,7 @@ export async function readStored(
 			...(restored.sidecar.lifecycle ? { lifecycle: restored.sidecar.lifecycle } : {}),
 			...(restored.sidecar.planSources ? { planSources: restored.sidecar.planSources } : {}),
 			...(restored.sidecar.planState ? { planState: restored.sidecar.planState } : {}),
+			...(restored.sidecar.issues ? { issues: restored.sidecar.issues } : {}),
 		};
 	} finally {
 		restored.document.doc.destroy();
