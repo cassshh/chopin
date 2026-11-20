@@ -65,9 +65,11 @@ export const INITIAL_JAVASCRIPT_BUDGET: JavaScriptBudget = {
 // written-out values measure 192,327 B raw and 34,116 B gzip locally; allow the same margin above that.
 // The sidebar's Projects and Decisions switch, which the loading sidebar draws too so nothing moves
 // when the sidebar arrives, measures 193,599 B raw and 34,289 B gzip locally; the same margin again.
+// The Build tab's issue pills, with GitHub's issue and pull request glyphs, add about 160 B raw;
+// allow 300 B raw.
 export const INITIAL_STYLESHEET_BUDGET: StylesheetBudget = {
 	gzip: 34_665,
-	raw: 194_400,
+	raw: 194_700,
 };
 
 export function enforceInitialJavaScript(
