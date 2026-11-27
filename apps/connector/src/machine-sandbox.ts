@@ -6,11 +6,15 @@ import { pipeline } from "node:stream/promises";
 import { builtInRecipe, imageName, type ImageRecipe, incompleteCommand } from "./images";
 import {
 	guestProgram,
+	type Hypervisor,
 	installNvx,
+	installVz,
 	NVX_RELEASE,
+	type NvxArtifacts,
 	nvxSupport,
 	programAt,
 	type SupportHost,
+	VZ_RELEASE,
 } from "./nvx";
 import type { Output } from "./output";
 import { hostSize, type ResourcePool, resourcePool, savedLimits } from "./resources";
@@ -176,17 +180,26 @@ export async function openMachineSandbox(options: {
 }): Promise<Sandbox> {
 	let support = nvxSupport(options.host ?? systemSupportHost());
 	if (!support.supported) throw new MachineUnsupported(support);
-	let { output, recipes } = options;
+	let { output } = options;
+	let open = (artifacts: NvxArtifacts, hypervisor: Hypervisor) =>
+		createFor(options, artifacts, hypervisor);
 	let artifacts = installedArtifacts(options.directory);
 	if (!artifacts) {
 		if (support.package === "darwin-vz") {
-			// The Apple Virtualization package isn't published yet: it is built on the Mac itself.
-			throw new Error(
-				"chopin runs agents on this Mac in Apple Virtualization microVMs, whose package (a helper, "
-					+ "an arm64 Linux kernel and a base layer) isn't installed. Build it once with "
-					+ "apps/connector/vz/build.sh from a Chopin checkout (it needs Docker and Xcode's "
-					+ "command line tools), then run this command again.",
+			output.say(
+				output.style.dim(
+					`… Installing chopin's Apple Virtualization package ${VZ_RELEASE.version}, the microVMs agents run in (about 130 MB, once).`,
+				),
 			);
+			let shown = 0;
+			let installed = await installVz(options.directory, download, unpack, bytes => {
+				let megabytes = Math.floor(bytes / 1024 / 1024 / 25) * 25;
+				if (megabytes > shown) {
+					shown = megabytes;
+					output.say(output.style.dim(`  ${megabytes} MB`));
+				}
+			});
+			return open(installed, support.hypervisor);
 		}
 		output.say(
 			output.style.dim(
@@ -209,6 +222,16 @@ export async function openMachineSandbox(options: {
 			},
 		);
 	}
+	return open(artifacts, support.hypervisor);
+}
+
+/** The sandbox on `artifacts`, with every image its launches need built. */
+async function createFor(
+	options: Parameters<typeof openMachineSandbox>[0],
+	artifacts: NvxArtifacts,
+	hypervisor: Hypervisor,
+): Promise<Sandbox> {
+	let { output, recipes } = options;
 	let pool = options.pool ?? resourcePool({
 		host: hostSize(),
 		saved: await savedLimits(options.directory, options.server),
@@ -218,7 +241,7 @@ export async function openMachineSandbox(options: {
 		server: options.server,
 		pool,
 		...options.settings ? { settings: options.settings } : {},
-		setup: { artifacts, hypervisor: support.hypervisor },
+		setup: { artifacts, hypervisor },
 		recipes,
 		building: recipes => output.say(output.style.dim(`… ${buildingWords(recipes)}`)),
 		waiting: recipes =>

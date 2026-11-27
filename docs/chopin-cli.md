@@ -425,7 +425,7 @@ Key practical implications:
 
 - **Linux (x86_64):** Read/write access to `/dev/kvm` (or `/dev/mshv` on Microsoft Hypervisor). Add yourself to the `kvm` group with `sudo usermod -aG kvm $USER`, then sign out and back in (reboot so a lingering `systemd` user service picks up the new group; avoid restarting `user@$(id -u).service`, which closes all your active sessions). On cloud VMs, pick an instance type that supports nested virtualization.
 - **Windows (x86_64):** Turn on Windows Hypervisor Platform (`Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform`, then restart). Note that Windows microVM support is still in progress; see [Agents in NVX microVMs](nvx-sandbox.md#windows).
-- **macOS on Apple silicon:** Runs the same microVMs with Apple's Virtualization framework instead of NVX, which has no macOS backend (experimental: its package is built once on the Mac; see [Apple Virtualization](vz-sandbox.md)).
+- **macOS on Apple silicon:** Runs the same microVMs with Apple's Virtualization framework instead of NVX, which has no macOS backend (experimental; `chopin` installs its package itself; see [Apple Virtualization](vz-sandbox.md)).
 - **Intel Macs and Arm:** Cannot run NVX x86_64 microVMs. `chopin` can install there, but refuses to pair or connect.
 
 ### Things to know
