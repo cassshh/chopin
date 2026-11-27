@@ -26,7 +26,7 @@ In Chopin, open **Machines** and click **Add machine**. You have two options:
 
 Copy the generated command and run it from any folder on that machine. The command downloads and installs `chopin`, then immediately runs `chopin connect`. If installation fails, it stops and prints why without running anything further.
 
-Your machine needs **Linux or Windows on x86_64 with hardware virtualization** (KVM on Linux, or Windows Hypervisor Platform on Windows). You do not need to install or sign in to a coding agent on the host machine because `chopin` builds and runs each agent inside its own isolated lightweight virtual machine (an NVX microVM). See [Coding agents](#coding-agents) and [Sandbox](#sandbox). macOS and Arm machines can install `chopin`, but they cannot run Chopin jobs. Your server may also display custom [setup agents](self-hosting.md#setup-agents) with their own install steps.
+Your machine needs **Linux or Windows on x86_64 with hardware virtualization** (KVM on Linux, or Windows Hypervisor Platform on Windows), or **a Mac on Apple silicon** (experimental, see [Apple Virtualization](vz-sandbox.md)). You do not need to install or sign in to a coding agent on the host machine because `chopin` builds and runs each agent inside its own isolated lightweight virtual machine (an NVX microVM, or an Apple Virtualization one on a Mac). See [Coding agents](#coding-agents) and [Sandbox](#sandbox). Intel Macs and Linux or Windows Arm machines can install `chopin`, but they cannot run Chopin jobs. Your server may also display custom [setup agents](self-hosting.md#setup-agents) with their own install steps.
 
 ### Local
 
