@@ -19,7 +19,7 @@ import {
 	UNCAPPED_REASONS,
 	type UncappedReason,
 } from "@chopin/protocol/connector";
-import { NVX_RELEASE } from "./nvx";
+import { NVX_RELEASE, VZ_RELEASE } from "./nvx";
 import { CONNECTOR_CGROUP, UNIT } from "./service";
 import { type PoolJob, poolJob } from "./windows-host";
 
@@ -51,7 +51,10 @@ export function hostSize(): HostSize {
 	return {
 		processors: Math.max(1, availableParallelism()),
 		memoryMib: Math.max(1, Math.floor(totalmem() / MIB)),
-		multiVcpu: NVX_RELEASE.sandboxProcessors,
+		// A Mac's microVMs are Apple Virtualization's, whose package says for itself.
+		multiVcpu: process.platform === "darwin"
+			? VZ_RELEASE.sandboxProcessors
+			: NVX_RELEASE.sandboxProcessors,
 	};
 }
 

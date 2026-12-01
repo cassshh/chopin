@@ -39,6 +39,8 @@ struct Options {
 	var scratch: String?
 	var ramUpperPercent = 50
 	var memoryMib: UInt64 = 2048
+	/** vCPUs the connector asks for (`--processors`); two where it asks for none. */
+	var processors: Int = 2
 	var hostname = "chopin"
 	var user = ""
 	var mounts: [Mount] = []
@@ -72,6 +74,9 @@ func parse(_ words: [String]) -> Options {
 		case "scratch": options.scratch = value
 		case "ram-upper-percent": options.ramUpperPercent = Int(value) ?? 50
 		case "memory-mib": options.memoryMib = UInt64(value) ?? 2048
+		case "processors":
+			guard let count = Int(value), count >= 1 else { quit("bad --processors") }
+			options.processors = count
 		case "hostname": options.hostname = value
 		case "workload-user": options.user = value
 		case "mount":
@@ -232,7 +237,8 @@ bootLoader.commandLine = "console=hvc0 quiet loglevel=3 panic=-1 rdinit=/init"
 configuration.bootLoader = bootLoader
 configuration.cpuCount = max(
 	VZVirtualMachineConfiguration.minimumAllowedCPUCount,
-	min(2, ProcessInfo.processInfo.processorCount))
+	min(options.processors, ProcessInfo.processInfo.processorCount,
+		VZVirtualMachineConfiguration.maximumAllowedCPUCount))
 configuration.memorySize = max(
 	VZVirtualMachineConfiguration.minimumAllowedMemorySize, options.memoryMib * 1024 * 1024)
 

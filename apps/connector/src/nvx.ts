@@ -51,10 +51,21 @@ export const VZ_RELEASE = {
 	tag: "vz-v0.1.0",
 	file: "chopin-vz-0.1.0-darwin-arm64.tar.gz",
 	sha256: "57fcc30d1f53357753ad83ece1b83b5e96f6e3b1c8f0c992f8489ca515feea08",
+	/**
+	 * Whether this package's `chopin-vz` takes `--processors`, as NVX's `sandboxProcessors` says for
+	 * NVX. 0.1.0's doesn't: its microVMs boot with two vCPUs, or one on a single-core Mac.
+	 */
+	sandboxProcessors: false,
 } as const;
 
 /** An Apple Virtualization package as pinned: its version, its release's tag, its archive and SHA-256. */
-export type VzRelease = { version: string; tag: string; file: string; sha256: string };
+export type VzRelease = {
+	version: string;
+	tag: string;
+	file: string;
+	sha256: string;
+	sandboxProcessors?: boolean;
+};
 
 /** Where a pinned Apple Virtualization package is downloaded from. */
 export function vzPackageUrl(release: VzRelease = VZ_RELEASE) {
@@ -852,7 +863,9 @@ export function nvxArguments(
 		...spec.disk ? ["--upper=scratch", `--scratch=${spec.disk}`] : ["--upper=ram"],
 		`--memory-mib=${spec.memoryMib}`,
 		// One is NVX's own, and all a release without `sandboxProcessors` can boot.
-		...spec.processors > 1 ? [`--processors=${spec.processors}`] : [],
+		...spec.processors > 1 && (hypervisor !== "vz" || VZ_RELEASE.sandboxProcessors)
+			? [`--processors=${spec.processors}`]
+			: [],
 		`--hostname=${spec.hostname}`,
 		...spec.image ? [`--workload-user=${spec.image.user}`] : [],
 	];
