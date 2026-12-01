@@ -104,7 +104,8 @@ function ownUnit() {
 	let own = readFileSync("/proc/self/cgroup", "utf8").match(/^0::(.*)$/m)?.[1] ?? "";
 	return own.split("/").filter(Boolean).reverse().find(name => name !== "connector");
 }
-let unit = usable ? ownUnit() : undefined;
+// Only Linux holds a machine's agents in a cgroup; a Mac's are held by nothing.
+let unit = usable && process.platform === "linux" ? ownUnit() : undefined;
 let cap: PoolCap | NoCap = unit ? cgroupCap({ service: true, unit }) : { reason: "not-service" };
 let pool = resourcePool({ host: hostSize(), ...!("reason" in cap) ? { cap } : {} });
 let chopin: ReturnType<typeof Bun.serve>;
