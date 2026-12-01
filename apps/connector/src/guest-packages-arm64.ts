@@ -377,7 +377,8 @@ export const ARM64_BUILD_PACKAGES: readonly GuestPackage[] = [
  * The arm64 C toolchain, as `TOOLCHAIN_PACKAGES` is for x86_64: gcc, g++, binutils, libc6-dev, make
  * and pkg-config with what they need that the base layer lacks, resolved by apt in that layer against
  * the archive's snapshot of 2026-10-15, whose glibc development packages are the layer's own libc6's
- * (2.43-2ubuntu2.4), which the build checks.
+ * (2.43-2ubuntu2.4), which the build checks. `apps/connector/vz/build.sh` writes them as
+ * `guest-packages.json`'s `toolchain` (`TOOLCHAIN_SNAPSHOT` picks the snapshot).
  */
 export const ARM64_TOOLCHAIN_PACKAGES: readonly GuestPackage[] = [
 	{

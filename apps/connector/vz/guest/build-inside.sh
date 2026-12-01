@@ -89,20 +89,26 @@ printf '{"uuid":"%s","kernel":"%s"}\n' "$uuid" "$KERNEL" > "$OUT/ubuntu-distro.e
 rm -f root/etc/resolv.conf
 cp /etc/resolv.conf root/etc/resolv.conf
 chroot root apt-get update -qq >/dev/null
+# The C toolchain is resolved against the archive's snapshot (TOOLCHAIN_SNAPSHOT), so its glibc
+# development packages can be the layer's own libc6's, which the archive may have moved past. Its
+# entries name that snapshot. The layer itself was written above, so what apt installs into root
+# from here (the snapshot's CA bundle) is never in it.
+snapshot=
 pins() {
-	chroot root apt-get install --print-uris -qq --no-install-recommends "$@" |
+	chroot root apt-get install ${snapshot:+--snapshot "$snapshot"} --print-uris -qq --no-install-recommends "$@" |
 		sed -n "s/^'\([^']*\)' \([^ ]*\) .*$/\1 \2/p" > "$work/uris"
 	first=1
 	while read -r uri file; do
-		path=${uri#*/ubuntu/}
-		chroot root sh -c "cd /tmp && apt-get download -qq '$(echo "$file" | cut -d_ -f1)=$(echo "$file" | cut -d_ -f2 | sed 's/%3a/:/')'" >/dev/null 2>&1
+		path="pool/${uri#*/pool/}"
+		chroot root sh -c "cd /tmp && apt-get download ${snapshot:+--snapshot $snapshot} -qq '$(echo "$file" | cut -d_ -f1)=$(echo "$file" | cut -d_ -f2 | sed 's/%3a/:/')'" >/dev/null 2>&1
 		sum=$(sha256sum "root/tmp/$file" | cut -d' ' -f1)
 		rm -f "root/tmp/$file"
 		name=$(echo "$file" | cut -d_ -f1)
 		version=$(echo "$file" | cut -d_ -f2 | sed 's/%3a/:/')
 		[ $first = 1 ] || printf ','
 		first=0
-		printf '{"name":"%s","version":"%s","path":"%s","sha256":"%s"}\n' "$name" "$version" "$path" "$sum"
+		printf '{"name":"%s","version":"%s","path":"%s","sha256":"%s"%s}\n' "$name" "$version" "$path" "$sum" \
+			"${snapshot:+,\"snapshot\":\"$snapshot\"}"
 	done < "$work/uris"
 }
 {
@@ -110,6 +116,12 @@ pins() {
 	pins git
 	echo '],"build":['
 	pins erofs-utils
+	echo '],"toolchain":['
+	chroot root apt-get install -y -qq --no-install-recommends ca-certificates >/dev/null
+	snapshot="${TOOLCHAIN_SNAPSHOT:?}"
+	chroot root apt-get update -qq --snapshot "$snapshot" >/dev/null
+	libc=$(chroot root dpkg-query -W -f='${Version}' libc6)
+	pins gcc g++ binutils "libc6-dev=$libc" "libc-dev-bin=$libc" make pkg-config
 	echo ']}'
 } > "$OUT/guest-packages.json"
 ls -la "$OUT"

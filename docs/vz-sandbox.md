@@ -42,7 +42,10 @@ The package (`build.sh`, which needs Xcode's command line tools and Docker) hold
 - `guest/ubuntu-distro.erofs` and its manifest, the base layer every image is
   made from (Ubuntu 26.04 by digest, with e2fsprogs for `makeDisk`);
 - `guest/guest-packages.json`, the arm64 packages an image's build unpacks,
-  which `apps/connector/src/guest-packages-arm64.ts` pins.
+  which `apps/connector/src/guest-packages-arm64.ts` pins. Its C toolchain
+  (`toolchain`) is resolved against the archive snapshot `TOOLCHAIN_SNAPSHOT` names
+  (2026-10-15 by default), one whose glibc is the base layer's libc6, which the
+  image build checks.
 
 A microVM gets the image's layer as a read-only disk, an overlay upper in its
 memory (`--ram-upper-percent` of it) or on its scratch disk (a Planner's), each

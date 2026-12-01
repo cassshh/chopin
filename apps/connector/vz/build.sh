@@ -36,6 +36,8 @@ else
 fi
 out=$(mkdir -p "$target" && cd "$target" && pwd)
 kernel="${KERNEL:-7.0.0-44-generic}"
+# The archive snapshot the C toolchain is pinned from: one whose glibc is the base layer's libc6.
+toolchain_snapshot="${TOOLCHAIN_SNAPSHOT:-20261015T000000Z}"
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || {
 	echo "build.sh builds the package for macOS on Apple silicon only." >&2
 	exit 1
@@ -58,7 +60,7 @@ docker rm "$container" >/dev/null
 cp "$here/guest/init.c" "$work/init.c"
 
 echo "… Building the guest's kernel, initramfs and layer"
-docker run --rm --platform linux/arm64 -e KERNEL="$kernel" \
+docker run --rm --platform linux/arm64 -e KERNEL="$kernel" -e TOOLCHAIN_SNAPSHOT="$toolchain_snapshot" \
 	-v "$work:/in:ro" -v "$out:/out" -v "$here/guest/build-inside.sh:/build-inside.sh:ro" \
 	ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db \
 	sh /build-inside.sh
