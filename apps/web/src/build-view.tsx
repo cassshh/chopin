@@ -256,10 +256,20 @@ export function BuildView(
 		if (look.kind === "plan") {
 			// A draft plan: the card above says why, and Build plan waits for it to be marked ready.
 			if (phase.kind === "blocked" && planLook?.state === "draft" && !phase.comments) {
+				// Tasks already drafted wait for review; ones an edit put out of date are drafted again.
+				let graph = snapshot?.graph;
+				let drafted = graph?.state === "draft" ? graph.definition.tasks.length : 0;
+				let current = drafted > 0 && graph?.planRevision === snapshot?.planRevision;
 				return {
 					title: "Not built yet",
 					glyph: <span aria-hidden="true" className="build-glyph-dot" />,
-					detail: "Build plan starts once the plan is marked ready.",
+					detail: current
+						? `${
+							drafted === 1 ? "Its drafted task waits" : `Its ${drafted} drafted tasks wait`
+						} for review once the plan is marked ready.`
+						: drafted > 0
+						? "Build plan drafts the tasks again once the plan is marked ready."
+						: "Build plan starts once the plan is marked ready.",
 				};
 			}
 			// Built before, now back in planning: Build plan in the header builds it again.
