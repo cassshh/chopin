@@ -766,7 +766,7 @@ export async function connect(args: string[], injected: Injected = {}) {
 		return true;
 	};
 	try {
-		if (report.engine === "nvx") runAgentsIn(report.hypervisor);
+		if (report.engine !== "none") runAgentsIn(report.hypervisor);
 		reportOnRequests(() => pool.headers());
 		for (;;) {
 			if (lost) {

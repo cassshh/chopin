@@ -23,9 +23,10 @@ A microVM reverses the security model:
 | ---------------------------- | ------------------------------------------------------------------------------- |
 | Linux (x86_64)               | Read and write access to `/dev/kvm` (KVM) or `/dev/mshv` (Microsoft Hypervisor) |
 | Windows (x86_64)             | Windows Hypervisor Platform (WHP) enabled                                       |
-| macOS, Arm64 hosts, or other | Not supported (refused during `chopin pair` and `chopin connect`)               |
+| macOS (Apple silicon)        | Apple Virtualization (experimental; see [Apple Virtualization](vz-sandbox.md))  |
+| Arm64 Linux/Windows or other | Not supported (refused during `chopin pair` and `chopin connect`)               |
 
-NVX boots x86_64 Linux guests only and has no macOS hypervisor backend. `nvxSupport` (`apps/connector/src/nvx.ts`) checks OS, CPU architecture, and device permissions up front. On Windows x86_64, disabled WHP is detected and reported on the first microVM launch.
+NVX boots x86_64 Linux guests only and has no macOS hypervisor backend; a Mac on Apple silicon runs the same microVMs with Apple's Virtualization framework instead. `nvxSupport` (`apps/connector/src/nvx.ts`) checks OS, CPU architecture, and device permissions up front. On Windows x86_64, disabled WHP is detected and reported on the first microVM launch.
 
 ### Refusing unsupported machines
 
@@ -263,7 +264,7 @@ The connector runs its builds at once (see above), or one investigation or proto
 
 ## What goes away
 
-Moving to NVX removes MXC, OS process sandboxes (Seatbelt, bubblewrap, ProcessContainer), host credential deny-lists, host Git hardening on agent trees, host worktrees for runs/Planners, `--require-sandbox`, `--no-sandbox`, host agent installs, host Node.js version checks, and macOS/Arm64 support.
+Moving to NVX removes MXC, OS process sandboxes (Seatbelt, bubblewrap, ProcessContainer), host credential deny-lists, host Git hardening on agent trees, host worktrees for runs/Planners, `--require-sandbox`, `--no-sandbox`, host agent installs, host Node.js version checks, and macOS/Arm64 support under NVX (a Mac on Apple silicon has its own engine since; see [Apple Virtualization](vz-sandbox.md)).
 
 Flags kept: `--sandbox-host`, `--sandbox-write`, and `--sandbox-hide`. New image flags: `--install`, `--planner-install`, and `--install-from`.
 

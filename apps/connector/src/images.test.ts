@@ -18,7 +18,9 @@ import {
 	buildScript,
 	builtInRecipe,
 	ensureImages,
+	guestPackages,
 	type ImageBuilder,
+	imageEnvironment,
 	imageKey,
 	type ImageRecipe,
 	imageStore,
@@ -588,5 +590,46 @@ describe("builtInRecipe and buildScript for curl-installed Atomic", () => {
 		expect(recipe!.install[2]).toBe("npm install -g @bastani/atomic-acp@0.0.23");
 		let script = buildScript(recipe!, USER, LAYER);
 		expect(script).toContain('CURL_CA_BUNDLE="$A/ca-certificates.crt"');
+	});
+});
+
+describe("images of an architecture", () => {
+	let recipe: ImageRecipe = { name: "a", install: ["npm install -g a"], programs: ["a"] };
+	let user = { uid: 501, gid: 20 };
+
+	test("an x86_64 image's key is what it was before arm64 images existed", () => {
+		expect(imageKey(recipe, "layer", user, undefined, "x64")).toBe(imageKey(recipe, "layer", user));
+		expect(imageKey(recipe, "layer", user, undefined, "arm64")).not.toBe(
+			imageKey(recipe, "layer", user),
+		);
+	});
+
+	test("an arm64 image finds its libraries where arm64 Ubuntu has them", () => {
+		let script = buildScript(recipe, user, "00000000-0000-4000-8000-000000000000", "arm64");
+		expect(script).toContain("/usr/lib/aarch64-linux-gnu");
+		expect(script).not.toContain("x86_64");
+		expect(imageEnvironment("arm64").environment.LD_LIBRARY_PATH).toBe(
+			"/opt/chopin/agent/sys/usr/lib/aarch64-linux-gnu:/opt/chopin/agent/sys/lib/aarch64-linux-gnu",
+		);
+		expect(imageEnvironment().environment.LD_LIBRARY_PATH).toContain("x86_64-linux-gnu");
+	});
+
+	test("each architecture's packages are its own, and git and erofs-utils are among them", () => {
+		for (let arch of ["x64", "arm64"] as const) {
+			let { guest, toolchain, build } = guestPackages(arch);
+			let suffix = arch === "arm64" ? "_arm64.deb" : "_amd64.deb";
+			for (let item of [...guest, ...toolchain, ...build]) {
+				expect(item.path.endsWith(suffix) || item.path.endsWith("_all.deb")).toBe(true);
+				expect(item.sha256).toMatch(/^[0-9a-f]{64}$/);
+			}
+			expect(guest.map(item => item.name)).toContain("git");
+			expect(build.map(item => item.name)).toContain("erofs-utils");
+			expect(toolchain.map(item => item.name)).toEqual(
+				expect.arrayContaining(["gcc", "g++", "binutils", "libc6-dev", "make", "pkg-config"]),
+			);
+			expect(layerGlibcCheck(arch).join("\n")).toContain(
+				toolchain.find(item => item.name === "libc6-dev")!.version,
+			);
+		}
 	});
 });

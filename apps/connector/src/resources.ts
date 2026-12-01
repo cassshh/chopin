@@ -19,7 +19,7 @@ import {
 	UNCAPPED_REASONS,
 	type UncappedReason,
 } from "@chopin/protocol/connector";
-import { NVX_RELEASE } from "./nvx";
+import { NVX_RELEASE, VZ_RELEASE } from "./nvx";
 import { CONNECTOR_CGROUP, UNIT } from "./service";
 import { type PoolJob, poolJob } from "./windows-host";
 
@@ -46,12 +46,43 @@ export const ADMIT_POLL_MS = 2_000;
 /** How long a launch waits for room in the pool before it ends, saying what fills the pool. */
 export const ADMIT_WAIT_MS = 10 * 60_000;
 
+/**
+ * What macOS could give a new process now, in bytes, from `vm_stat`'s output: its free pages and
+ * those it would take back first (inactive, speculative and purgeable). `freemem()` counts only the
+ * free ones there, a few hundred MB on a Mac with most of its memory to give, where Linux counts
+ * what is available. Undefined for output that isn't `vm_stat`'s.
+ */
+export function macAvailable(text: string): number | undefined {
+	let page = Number(/page size of (\d+) bytes/.exec(text)?.[1]);
+	let pages = (name: string) => Number(new RegExp(`^${name}:\\s+(\\d+)\\.`, "m").exec(text)?.[1]);
+	let free = pages("Pages free");
+	if (!Number.isFinite(page) || !Number.isFinite(free)) return undefined;
+	let reclaimable = ["Pages inactive", "Pages speculative", "Pages purgeable"]
+		.map(pages).filter(Number.isFinite).reduce((sum, count) => sum + count, 0);
+	return (free + reclaimable) * page;
+}
+
+/** What this machine could give a new process now, in bytes: `macAvailable` on a Mac, else `freemem()`. */
+export function hostAvailable(): number {
+	if (process.platform === "darwin") {
+		let stat = spawnSync("vm_stat", { encoding: "utf8", timeout: 5_000 });
+		if (stat.status === 0) {
+			let available = macAvailable(stat.stdout);
+			if (available !== undefined) return available;
+		}
+	}
+	return freemem();
+}
+
 /** This machine as it reports itself to Chopin: its logical processors and its memory. */
 export function hostSize(): HostSize {
 	return {
 		processors: Math.max(1, availableParallelism()),
 		memoryMib: Math.max(1, Math.floor(totalmem() / MIB)),
-		multiVcpu: NVX_RELEASE.sandboxProcessors,
+		// A Mac's microVMs are Apple Virtualization's, whose package says for itself.
+		multiVcpu: process.platform === "darwin"
+			? VZ_RELEASE.sandboxProcessors
+			: NVX_RELEASE.sandboxProcessors,
 	};
 }
 
@@ -168,7 +199,7 @@ export function resourcePool(options: {
 	waitMs?: number;
 }): ResourcePool {
 	let { host } = options;
-	let available = options.available ?? freemem;
+	let available = options.available ?? hostAvailable;
 	let pollMs = options.pollMs ?? ADMIT_POLL_MS;
 	let waitMs = options.waitMs ?? ADMIT_WAIT_MS;
 	let saved = parseResourceLimits(options.saved);

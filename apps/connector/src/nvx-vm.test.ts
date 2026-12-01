@@ -23,9 +23,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { privateAgentState } from "./ai-agent";
 import { clonePath } from "./checkouts";
 import { readConfig } from "./config";
-import { TOOLCHAIN_PACKAGES } from "./guest-packages";
-import { builtInRecipe, INSTALL_FROM, vmBuilder } from "./images";
-import { artifactsAt, UNSUPPORTED_LEAD } from "./nvx";
+import { builtInRecipe, guestPackages, INSTALL_FROM, vmBuilder } from "./images";
+import { artifactsAt, UNSUPPORTED_LEAD, VZ_RELEASE } from "./nvx";
 import { AgentStore } from "./machine-store";
 import { machineRecipes, openMachineSandbox } from "./machine-sandbox";
 import { createOutput } from "./output";
@@ -62,10 +61,20 @@ function kvm() {
 		return false;
 	}
 }
-let artifacts = process.env.CHOPIN_NVX_ROOT
-	? artifactsAt(process.env.CHOPIN_NVX_ROOT, "linux")
+// On a Mac on Apple silicon they run in Apple Virtualization microVMs instead, where CHOPIN_VZ_ROOT
+// names a package `apps/connector/vz/build.sh` made (see docs/vz-sandbox.md).
+let vz = process.platform === "darwin" && process.arch === "arm64" && process.env.CHOPIN_VZ_ROOT
+	? artifactsAt(process.env.CHOPIN_VZ_ROOT, "darwin")
 	: undefined;
-let usable = process.platform === "linux" && kvm() && !!artifacts;
+let artifacts = vz ?? (process.env.CHOPIN_NVX_ROOT
+	? artifactsAt(process.env.CHOPIN_NVX_ROOT, "linux")
+	: undefined);
+let hypervisor = vz ? "vz" as const : "kvm" as const;
+/** The guests' toolchain: arm64's under Apple Virtualization, else x86_64's. */
+const TOOLCHAIN_PACKAGES = guestPackages(vz ? "arm64" : "x64").toolchain;
+/** An Apple Virtualization package that boots every microVM with two vCPUs, whatever is asked. */
+let fixedVcpus = !!vz && !VZ_RELEASE.sandboxProcessors;
+let usable = !!vz || process.platform === "linux" && kvm() && !!artifacts;
 if (!usable) {
 	// CI's microVM job sets CHOPIN_NVX_REQUIRED, so a runner that lost KVM fails rather than skips.
 	if (process.env.CHOPIN_NVX_REQUIRED) {
@@ -83,7 +92,9 @@ if (usable && !strace && process.env.CHOPIN_NVX_REQUIRED) {
 	throw new Error("The microVM tests need strace to make a start fail.");
 }
 
-let scratch = mkdtempSync(join(tmpdir(), "chopin-nvx-vm-"));
+// Where it really is: a Mac's temporary directory is named through a link, and a guest has paths
+// only where they really are.
+let scratch = realpathSync(mkdtempSync(join(tmpdir(), "chopin-nvx-vm-")));
 let base = process.env.CHOPIN_NVX_TEST_BASE ?? join(scratch, "state");
 let sandbox: Sandbox;
 /**
@@ -96,7 +107,8 @@ function ownUnit() {
 	let own = readFileSync("/proc/self/cgroup", "utf8").match(/^0::(.*)$/m)?.[1] ?? "";
 	return own.split("/").filter(Boolean).reverse().find(name => name !== "connector");
 }
-let unit = usable ? ownUnit() : undefined;
+// Only Linux holds a machine's agents in a cgroup; a Mac's are held by nothing.
+let unit = usable && process.platform === "linux" ? ownUnit() : undefined;
 let cap: PoolCap | NoCap = unit ? cgroupCap({ service: true, unit }) : { reason: "not-service" };
 let pool = resourcePool({ host: hostSize(), ...!("reason" in cap) ? { cap } : {} });
 let chopin: ReturnType<typeof Bun.serve>;
@@ -228,13 +240,25 @@ beforeAll(async () => {
 		].join("\n"),
 		{ mode: 0o700 },
 	);
-	let rustInstall = (component: string, sha256: string) =>
-		`curl -fsSL -o /tmp/${component}.tar.gz https://static.rust-lang.org/dist/2026-11-27/${component}-1.100.1-x86_64-unknown-linux-gnu.tar.gz && echo "${sha256}  /tmp/${component}.tar.gz" | sha256sum -c - && mkdir /tmp/${component} && tar -xzf /tmp/${component}.tar.gz -C /tmp/${component} --strip-components=1 && bash /tmp/${component}/install.sh --prefix="$npm_config_prefix/rust" --disable-ldconfig`;
+	// Rust for the guests' architecture: arm64's under Apple Virtualization, else x86_64's.
+	let rustArch = vz ? "aarch64" : "x86_64";
+	let rustSums: Record<string, Record<string, string>> = {
+		x86_64: {
+			rustc: "11c38d8d8e935a7ad871227d51053eb7f8d0a9e3c998b6f500d7ad35eb4120d9",
+			"rust-std": "ceaa1fd4662ec04a1d3008f3d4bfe9f781773ae6e25eedb3419b348a72a9db40",
+		},
+		aarch64: {
+			rustc: "c7d99abaedc213b0d0f2671d1fab706547e54f88f1682d62d777f2cca80fd751",
+			"rust-std": "49d26d5591cb129588397dfb4fd3156206a9f5ab8323bb189533536f0fc88ba0",
+		},
+	};
+	let rustInstall = (component: string, sha256 = rustSums[rustArch]![component]!) =>
+		`curl -fsSL -o /tmp/${component}.tar.gz https://static.rust-lang.org/dist/2026-11-27/${component}-1.100.1-${rustArch}-unknown-linux-gnu.tar.gz && echo "${sha256}  /tmp/${component}.tar.gz" | sha256sum -c - && mkdir /tmp/${component} && tar -xzf /tmp/${component}.tar.gz -C /tmp/${component} --strip-components=1 && bash /tmp/${component}/install.sh --prefix="$npm_config_prefix/rust" --disable-ldconfig`;
 	sandbox = await createSandbox({
 		directory: base,
 		server: `http://127.0.0.1:${chopin.port}`,
 		pool,
-		setup: { artifacts: artifacts!, hypervisor: "kvm" },
+		setup: { artifacts: artifacts!, hypervisor },
 		recipes: new Map([
 			["bash", { ...recipe, programs: ["bash"] }],
 			[
@@ -251,14 +275,8 @@ beforeAll(async () => {
 				{
 					name: "hello-rust",
 					install: [
-						rustInstall(
-							"rustc",
-							"11c38d8d8e935a7ad871227d51053eb7f8d0a9e3c998b6f500d7ad35eb4120d9",
-						),
-						rustInstall(
-							"rust-std",
-							"ceaa1fd4662ec04a1d3008f3d4bfe9f781773ae6e25eedb3419b348a72a9db40",
-						),
+						rustInstall("rustc"),
+						rustInstall("rust-std"),
 						'ln -s ../rust/bin/rustc "$npm_config_prefix/bin/rustc"',
 						`cp ${INSTALL_FROM}/hello-rust "$npm_config_prefix/bin/hello-rust"`,
 					],
@@ -284,7 +302,7 @@ describe.skipIf(!usable)("an image's build", () => {
 	test(
 		"an install that writes more than the build's memory holds builds on a disk of its own, which goes with the build",
 		async () => {
-			let setup = { artifacts: artifacts!, hypervisor: "kvm" as const };
+			let setup = { artifacts: artifacts!, hypervisor };
 			let builder = vmBuilder({
 				base,
 				layer: artifacts!.layer,
@@ -294,6 +312,7 @@ describe.skipIf(!usable)("an image's build", () => {
 				download: fetchTo,
 				// The install reaches nothing beyond the guest.
 				proxyPort: 1,
+				...vz ? { arch: "arm64" as const } : {},
 			});
 			// Where an image is kept, beside the others: a build moves its layer there.
 			let layer = join(base, "images", "large-install-test.erofs");
@@ -555,7 +574,7 @@ describe.skipIf(!usable)("an agent in its microVM", () => {
 				let large = await size();
 				expect(large.mib).toBeGreaterThan(4600);
 				expect(large.mib).toBeLessThanOrEqual(5120);
-				expect(large.processors).toBe(String(most));
+				expect(large.processors).toBe(fixedVcpus ? "2" : String(most));
 			} finally {
 				pool.update({});
 			}
@@ -563,7 +582,7 @@ describe.skipIf(!usable)("an agent in its microVM", () => {
 		120_000,
 	);
 
-	test(
+	test.skipIf(fixedVcpus)(
 		"a Planner and a build boot with the vCPUs of the sizes saved for them, held to the CPU limit",
 		async () => {
 			let tokens = join(base, "runs", "vm-sized.tokens");
@@ -926,7 +945,8 @@ describe.skipIf(!usable)("an agent in its microVM", () => {
 			let [name] = readdirSync(launches);
 			let { run } = JSON.parse(readFileSync(join(launches, name!, "launch.json"), "utf8"));
 			// nvx keeps a folder in the temporary directory, which it leaves when ended by force.
-			expect(readdirSync(run)).toContain("openvmm.log");
+			// Apple Virtualization's helper keeps none the connector knows of.
+			if (!vz) expect(readdirSync(run)).toContain("openvmm.log");
 			let group = child.pid!;
 			let members = () =>
 				spawnSync("ps", ["-o", "pid=", "-g", String(group)], { encoding: "utf8" }).stdout.trim();
@@ -936,7 +956,7 @@ describe.skipIf(!usable)("an agent in its microVM", () => {
 			while (members() && Date.now() - ended < 5_000) await Bun.sleep(100);
 			expect(members()).toBe("");
 			await closed;
-			expect(existsSync(run)).toBe(false);
+			if (!vz) expect(existsSync(run)).toBe(false);
 			expect(readdirSync(launches)).toEqual([]);
 		},
 		120_000,
@@ -1053,7 +1073,7 @@ describe.skipIf(!usable)("an agent in its microVM", () => {
 		expect(lines).not.toContain(secret);
 		await new Promise(resolve => child.once("close", resolve));
 		expect(out.trim()).toBe(secret);
-		expect(readFileSync("/proc/self/status", "utf8")).toBeTruthy();
+		if (!vz) expect(readFileSync("/proc/self/status", "utf8")).toBeTruthy();
 	}, 120_000);
 });
 

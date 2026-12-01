@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
-import { freemem, totalmem } from "node:os";
+import { totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { clonePath } from "./checkouts";
 import { redacted } from "./connection";
@@ -27,6 +27,7 @@ import {
 	type SpareStates,
 	tokenFolder,
 } from "./workspace";
+import { hostAvailable } from "./resources";
 
 /**
  * Spare Planners: one Planner command per repository the machine recently ran a Planner in, its
@@ -247,7 +248,7 @@ const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
  */
 export type Memory = () => { total: number; available: number; waiting?: number };
 
-const MEMORY: Memory = () => ({ total: totalmem(), available: freemem() });
+const MEMORY: Memory = () => ({ total: totalmem(), available: hostAvailable() });
 
 /**
  * How many spares a machine keeps: `cap`, and no more than take `MEMORY_SHARE` of its agents'
