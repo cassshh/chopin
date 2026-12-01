@@ -1360,14 +1360,18 @@ describe("the plan's draft or ready state", () => {
 		seq: 1,
 	};
 	let ready: PlanStateView = { ...draft, state: "ready", reason: "Spec and SPOTs are in" };
+	// Before Build plan drafts tasks; drafted tasks read as review, and a build's are approved.
+	let untasked = (change: Partial<ImplementationSnapshot> = {}) =>
+		snapshot({ graph: undefined, ...change });
+	let approved = { ...snapshot().graph!, state: "approved" as const };
 
 	it("holds Build plan while the plan is a draft, with its reason", () => {
-		expect(look(snapshot({ planState: draft }))).toEqual({
+		expect(look(untasked({ planState: draft }))).toEqual({
 			kind: "plan",
 			blocked: "The plan is a draft: Planning is writing the formal files",
 		});
 		// The server's blocker in the snapshot reads the same.
-		expect(look(snapshot({
+		expect(look(untasked({
 			planState: draft,
 			blockers: ["The plan is a draft: Planning is writing the formal files"],
 		}))).toEqual({
@@ -1377,17 +1381,29 @@ describe("the plan's draft or ready state", () => {
 	});
 
 	it("builds a plan marked ready only at the revision it was marked on, as the server does", () => {
-		expect(look(snapshot({ planState: ready }))).toEqual({ kind: "plan", blocked: undefined });
+		expect(look(untasked({ planState: ready }))).toEqual({ kind: "plan", blocked: undefined });
 		// Marked at revision 3, and the document is at 4 since: a draft until it is checked again.
 		let moved = { ...ready, revision: 3 };
 		let blocked = "The plan changed after it was marked ready at revision 3; "
 			+ "it is a draft until the Planner checks revision 4.";
-		expect(look(snapshot({ planState: moved }))).toEqual({ kind: "plan", blocked });
-		expect(look(snapshot({
+		expect(look(untasked({ planState: moved }))).toEqual({ kind: "plan", blocked });
+		expect(look(untasked({
 			planState: { ...moved, changedSince: { readyRevision: 3, currentRevision: 4 } },
 		}))).toEqual({ kind: "plan", blocked });
 		expect(planStateBlocker(ready, 4)).toBeUndefined();
 		expect(planStateBlocker(undefined, 4)).toBeUndefined();
+	});
+
+	it("holds drafted tasks while the plan is a draft, keeping them readable, and reviews them once ready", () => {
+		let blocked = "The plan is a draft: Planning is writing the formal files";
+		// The server names the draft among its blockers: Build plan is held with the reason, and the
+		// drafted tasks stay readable in Build.
+		expect(look(snapshot({ planState: draft, blockers: [blocked] })))
+			.toEqual({ kind: "plan", blocked });
+		expect(buildTabReady(snapshot({ planState: draft, blockers: [blocked] }), { kind: "plan" }))
+			.toBe(true);
+		expect(look(snapshot({ planState: ready }))).toMatchObject({ kind: "review" });
+		expect(look(snapshot({ planState: ready }))).not.toHaveProperty("blocked");
 	});
 
 	it("names investigations before the draft, and the draft before accepted comments", () => {
@@ -1404,9 +1420,9 @@ describe("the plan's draft or ready state", () => {
 	});
 
 	it("withholds Retry and Build changes while the plan is a draft", () => {
-		expect(look(snapshot({ build: build("failed"), planState: draft })))
+		expect(look(snapshot({ build: build("failed"), graph: approved, planState: draft })))
 			.toMatchObject({ kind: "stopped", retry: false });
-		expect(look(snapshot({ build: build("failed"), planState: ready })))
+		expect(look(snapshot({ build: build("failed"), graph: approved, planState: ready })))
 			.toMatchObject({ kind: "stopped", retry: true });
 		let stale = live({ outOfSync: true, changes: 2 });
 		stale.planState = draft;
@@ -1421,10 +1437,10 @@ describe("the plan's draft or ready state", () => {
 		expect(buildRefusalCopy(refusal)).toBe(refusal);
 		let refused = { state: { stage: "failed", message: refusal } as const };
 		expect(
-			look(snapshot({ planState: { ...draft, reason: "Converted to draft by @mona" } }), refused),
+			look(untasked({ planState: { ...draft, reason: "Converted to draft by @mona" } }), refused),
 		)
 			.toEqual({ kind: "plan", blocked: refusal });
-		expect(look(snapshot({ planState: ready }), refused)).toEqual({
+		expect(look(untasked({ planState: ready }), refused)).toEqual({
 			kind: "plan",
 			blocked: undefined,
 		});
@@ -1453,7 +1469,9 @@ describe("the plan's draft or ready state", () => {
 	});
 
 	it("leaves a document whose plan state was never set as it was", () => {
-		expect(look(snapshot())).toEqual({ kind: "plan", blocked: undefined });
-		expect(look(snapshot({ build: build("failed") }))).toMatchObject({ retry: true });
+		expect(look(untasked())).toEqual({ kind: "plan", blocked: undefined });
+		expect(look(snapshot({ build: build("failed"), graph: approved }))).toMatchObject({
+			retry: true,
+		});
 	});
 });

@@ -136,7 +136,8 @@ for (let scheme of ["light", "dark"] as const) {
 	test(`a ready plan builds, and offers Convert to draft (${scheme})`, async ({ seed, join: enter }) => {
 		await seed(SOURCE, seeded(READY));
 		let page = await enter("ana", { ...DESKTOP, colorScheme: scheme });
-		let plan = page.getByRole("button", { name: "Build plan", exact: true });
+		// Its tasks are drafted, so the slot opens them for review.
+		let plan = page.getByRole("button", { name: "Review plan", exact: true });
 		await expect(plan).toBeVisible();
 		await expect(plan).not.toHaveAttribute("aria-disabled", "true");
 		await openBuild(page);
@@ -180,7 +181,10 @@ test("Mark ready asks first, quoting why the plan is a draft, then lets the plan
 	await dialog.getByRole("button", { name: "Mark ready", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(card).toContainText("Marked ready by @ana at revision 14");
-	await expect(page.getByRole("button", { name: "Build plan", exact: true }))
+	// Its drafted tasks are now ready for review, and Approve plan is no longer held.
+	await expect(page.getByRole("button", { name: "Review plan", exact: true }))
+		.not.toHaveAttribute("aria-disabled", "true");
+	await expect(page.getByRole("button", { name: "Approve plan", exact: true }))
 		.not.toHaveAttribute("aria-disabled", "true");
 	await shoot(page, "marked-ready-light");
 });
