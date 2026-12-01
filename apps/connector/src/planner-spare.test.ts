@@ -19,7 +19,8 @@ import { checkouts, clonePath } from "./checkouts";
 import { createOutput } from "./output";
 import { servePlanners } from "./planner";
 import { type LaunchGate, launchGate } from "./launch-gate";
-import { macAvailable, type Memory, plannerSpares, READY_LINE, SPARE_BYTES } from "./planner-spare";
+import { type Memory, plannerSpares, READY_LINE, SPARE_BYTES } from "./planner-spare";
+import { macAvailable } from "./resources";
 import { git, plannerDisks, plannerSlot, type SpareState } from "./workspace";
 
 /**

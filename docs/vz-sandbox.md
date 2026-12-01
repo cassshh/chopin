@@ -92,10 +92,17 @@ decides as it does for NVX.
 
 - **The clock.** A guest has no clock of its own to follow, so `chopin-vz` sets it as
   the guest boots and again every minute.
-- **Spare Planners and memory.** A spare starts only while the machine has memory for
-  it. `freemem()` counts only a Mac's unused pages, a few hundred MB on one with most of
-  its memory to give, so there the connector reads `vm_stat` and counts what macOS would
-  take back first too (`macAvailable` in `planner-spare.ts`).
+- **Memory to give.** A launch is admitted, and a spare Planner started, only while the
+  machine has memory for it. `freemem()` counts only a Mac's unused pages, a few hundred
+  MB on one with most of its memory to give, so there the connector reads `vm_stat` and
+  counts what macOS would take back first too (`hostAvailable` and `macAvailable` in
+  `resources.ts`).
+- **Resource limits.** Each microVM is held to the memory and vCPUs its launch asks for,
+  and launches wait for room under the machine's limits as anywhere. What a Mac has no
+  equivalent of is the one cgroup (Linux) or Job object (Windows) that holds every
+  agent's host process together, so `machineCap` answers `unsupported-os` and the
+  Machines page says chopin can't hold them together on this operating system. The
+  published 0.1.0 package boots 2 vCPUs whatever is asked (`VZ_RELEASE.sandboxProcessors`).
 - **Temporary folders.** A Mac's `$TMPDIR` is named through a link (`/var` to
   `/private/var`), and a guest has paths only where they really are, as `vmSpec`
   already maps them. A helper ended by force leaves its small log folder there; the next
