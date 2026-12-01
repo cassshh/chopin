@@ -624,6 +624,12 @@ describe("images of an architecture", () => {
 			}
 			expect(guest.map(item => item.name)).toContain("git");
 			expect(build.map(item => item.name)).toContain("erofs-utils");
+			expect(toolchain.map(item => item.name)).toEqual(
+				expect.arrayContaining(["gcc", "g++", "binutils", "libc6-dev", "make", "pkg-config"]),
+			);
+			expect(layerGlibcCheck(arch).join("\n")).toContain(
+				toolchain.find(item => item.name === "libc6-dev")!.version,
+			);
 		}
 	});
 });
