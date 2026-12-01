@@ -49,7 +49,8 @@ The package (`build.sh`, which needs Xcode's command line tools and Docker) hold
 
 A microVM gets the image's layer as a read-only disk, an overlay upper in its
 memory (`--ram-upper-percent` of it) or on its scratch disk (a Planner's), each
-share as virtio-fs at its host path, 2 vCPUs and the memory the spec asks. The
+share as virtio-fs at its host path, and the vCPUs (`--processors`) and memory the spec
+asks. The
 init mounts all of it, moves into the new root and runs the workload as the
 image's user with the launch's environment, its stdin, stdout and stderr as
 pipes. It powers the VM off once the workload ends, after killing whatever the
@@ -101,8 +102,7 @@ decides as it does for NVX.
   and launches wait for room under the machine's limits as anywhere. What a Mac has no
   equivalent of is the one cgroup (Linux) or Job object (Windows) that holds every
   agent's host process together, so `machineCap` answers `unsupported-os` and the
-  Machines page says chopin can't hold them together on this operating system. The
-  published 0.1.0 package boots 2 vCPUs whatever is asked (`VZ_RELEASE.sandboxProcessors`).
+  Machines page says chopin can't hold them together on this operating system.
 - **Temporary folders.** A Mac's `$TMPDIR` is named through a link (`/var` to
   `/private/var`), and a guest has paths only where they really are, as `vmSpec`
   already maps them. A helper ended by force leaves its small log folder there; the next

@@ -364,6 +364,9 @@ describe("what a launch's microVM is given", () => {
 		let one = nvxArguments(vmSpec(launch, CONTEXT), ARTIFACTS, "kvm", "/env.json");
 		expect(one).toContain("--memory-mib=16384");
 		expect(one.some(word => word.startsWith("--processors"))).toBe(false);
+		// `chopin-vz` boots two vCPUs unless it is told, so a Mac's is told one too.
+		expect(nvxArguments(vmSpec(launch, CONTEXT), ARTIFACTS, "vz", "/env.json"))
+			.toContain("--processors=1");
 	});
 
 	test("a proxy setting of the launch's own can't send the guest elsewhere", () => {

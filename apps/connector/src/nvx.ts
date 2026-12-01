@@ -50,12 +50,12 @@ export const VZ_RELEASE = {
 	version: "0.1.0",
 	tag: "vz-v0.1.0",
 	file: "chopin-vz-0.1.0-darwin-arm64.tar.gz",
-	sha256: "57fcc30d1f53357753ad83ece1b83b5e96f6e3b1c8f0c992f8489ca515feea08",
+	sha256: "28fc0fbe7f4b3028190a0d6e208145c98f3bc37dd0ed76d5cd980eb1a6e04f5d",
 	/**
 	 * Whether this package's `chopin-vz` takes `--processors`, as NVX's `sandboxProcessors` says for
-	 * NVX. 0.1.0's doesn't: its microVMs boot with two vCPUs, or one on a single-core Mac.
+	 * NVX. Without the word its microVMs boot with two vCPUs, so it is given for one vCPU too.
 	 */
-	sandboxProcessors: false,
+	sandboxProcessors: true,
 } as const;
 
 /** An Apple Virtualization package as pinned: its version, its release's tag, its archive and SHA-256. */
@@ -862,8 +862,9 @@ export function nvxArguments(
 		`--layer=distro,${layer.path},${layer.uuid}`,
 		...spec.disk ? ["--upper=scratch", `--scratch=${spec.disk}`] : ["--upper=ram"],
 		`--memory-mib=${spec.memoryMib}`,
-		// One is NVX's own, and all a release without `sandboxProcessors` can boot.
-		...spec.processors > 1 && (hypervisor !== "vz" || VZ_RELEASE.sandboxProcessors)
+		// One is NVX's own, and all a release without `sandboxProcessors` can boot. `chopin-vz` boots
+		// two without the word, so it is told one too.
+		...(hypervisor === "vz" ? VZ_RELEASE.sandboxProcessors : spec.processors > 1)
 			? [`--processors=${spec.processors}`]
 			: [],
 		`--hostname=${spec.hostname}`,
