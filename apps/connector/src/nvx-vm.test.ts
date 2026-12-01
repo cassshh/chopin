@@ -23,9 +23,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { privateAgentState } from "./ai-agent";
 import { clonePath } from "./checkouts";
 import { readConfig } from "./config";
-import { TOOLCHAIN_PACKAGES } from "./guest-packages";
-import { builtInRecipe, INSTALL_FROM, vmBuilder } from "./images";
-import { artifactsAt, UNSUPPORTED_LEAD } from "./nvx";
+import { builtInRecipe, guestPackages, INSTALL_FROM, vmBuilder } from "./images";
+import { artifactsAt, UNSUPPORTED_LEAD, VZ_RELEASE } from "./nvx";
 import { AgentStore } from "./machine-store";
 import { machineRecipes, openMachineSandbox } from "./machine-sandbox";
 import { createOutput } from "./output";
@@ -71,6 +70,10 @@ let artifacts = vz ?? (process.env.CHOPIN_NVX_ROOT
 	? artifactsAt(process.env.CHOPIN_NVX_ROOT, "linux")
 	: undefined);
 let hypervisor = vz ? "vz" as const : "kvm" as const;
+/** The guests' toolchain: arm64's under Apple Virtualization, else x86_64's. */
+const TOOLCHAIN_PACKAGES = guestPackages(vz ? "arm64" : "x64").toolchain;
+/** An Apple Virtualization package that boots every microVM with two vCPUs, whatever is asked. */
+let fixedVcpus = !!vz && !VZ_RELEASE.sandboxProcessors;
 let usable = !!vz || process.platform === "linux" && kvm() && !!artifacts;
 if (!usable) {
 	// CI's microVM job sets CHOPIN_NVX_REQUIRED, so a runner that lost KVM fails rather than skips.
@@ -237,8 +240,20 @@ beforeAll(async () => {
 		].join("\n"),
 		{ mode: 0o700 },
 	);
-	let rustInstall = (component: string, sha256: string) =>
-		`curl -fsSL -o /tmp/${component}.tar.gz https://static.rust-lang.org/dist/2026-11-27/${component}-1.100.1-x86_64-unknown-linux-gnu.tar.gz && echo "${sha256}  /tmp/${component}.tar.gz" | sha256sum -c - && mkdir /tmp/${component} && tar -xzf /tmp/${component}.tar.gz -C /tmp/${component} --strip-components=1 && bash /tmp/${component}/install.sh --prefix="$npm_config_prefix/rust" --disable-ldconfig`;
+	// Rust for the guests' architecture: arm64's under Apple Virtualization, else x86_64's.
+	let rustArch = vz ? "aarch64" : "x86_64";
+	let rustSums: Record<string, Record<string, string>> = {
+		x86_64: {
+			rustc: "11c38d8d8e935a7ad871227d51053eb7f8d0a9e3c998b6f500d7ad35eb4120d9",
+			"rust-std": "ceaa1fd4662ec04a1d3008f3d4bfe9f781773ae6e25eedb3419b348a72a9db40",
+		},
+		aarch64: {
+			rustc: "c7d99abaedc213b0d0f2671d1fab706547e54f88f1682d62d777f2cca80fd751",
+			"rust-std": "49d26d5591cb129588397dfb4fd3156206a9f5ab8323bb189533536f0fc88ba0",
+		},
+	};
+	let rustInstall = (component: string, sha256 = rustSums[rustArch]![component]!) =>
+		`curl -fsSL -o /tmp/${component}.tar.gz https://static.rust-lang.org/dist/2026-11-27/${component}-1.100.1-${rustArch}-unknown-linux-gnu.tar.gz && echo "${sha256}  /tmp/${component}.tar.gz" | sha256sum -c - && mkdir /tmp/${component} && tar -xzf /tmp/${component}.tar.gz -C /tmp/${component} --strip-components=1 && bash /tmp/${component}/install.sh --prefix="$npm_config_prefix/rust" --disable-ldconfig`;
 	sandbox = await createSandbox({
 		directory: base,
 		server: `http://127.0.0.1:${chopin.port}`,
@@ -260,14 +275,8 @@ beforeAll(async () => {
 				{
 					name: "hello-rust",
 					install: [
-						rustInstall(
-							"rustc",
-							"11c38d8d8e935a7ad871227d51053eb7f8d0a9e3c998b6f500d7ad35eb4120d9",
-						),
-						rustInstall(
-							"rust-std",
-							"ceaa1fd4662ec04a1d3008f3d4bfe9f781773ae6e25eedb3419b348a72a9db40",
-						),
+						rustInstall("rustc"),
+						rustInstall("rust-std"),
 						'ln -s ../rust/bin/rustc "$npm_config_prefix/bin/rustc"',
 						`cp ${INSTALL_FROM}/hello-rust "$npm_config_prefix/bin/hello-rust"`,
 					],
@@ -303,6 +312,7 @@ describe.skipIf(!usable)("an image's build", () => {
 				download: fetchTo,
 				// The install reaches nothing beyond the guest.
 				proxyPort: 1,
+				...vz ? { arch: "arm64" as const } : {},
 			});
 			// Where an image is kept, beside the others: a build moves its layer there.
 			let layer = join(base, "images", "large-install-test.erofs");
@@ -564,7 +574,7 @@ describe.skipIf(!usable)("an agent in its microVM", () => {
 				let large = await size();
 				expect(large.mib).toBeGreaterThan(4600);
 				expect(large.mib).toBeLessThanOrEqual(5120);
-				expect(large.processors).toBe(String(most));
+				expect(large.processors).toBe(fixedVcpus ? "2" : String(most));
 			} finally {
 				pool.update({});
 			}
@@ -572,7 +582,7 @@ describe.skipIf(!usable)("an agent in its microVM", () => {
 		120_000,
 	);
 
-	test(
+	test.skipIf(fixedVcpus)(
 		"a Planner and a build boot with the vCPUs of the sizes saved for them, held to the CPU limit",
 		async () => {
 			let tokens = join(base, "runs", "vm-sized.tokens");
