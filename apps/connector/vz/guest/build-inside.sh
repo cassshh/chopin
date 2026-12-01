@@ -83,7 +83,7 @@ size=$(stat -c %s "$OUT/ubuntu-distro.erofs")
 truncate -s $(( (size + 4095) / 4096 * 4096 )) "$OUT/ubuntu-distro.erofs"
 printf '{"uuid":"%s","kernel":"%s"}\n' "$uuid" "$KERNEL" > "$OUT/ubuntu-distro.erofs.manifest.json"
 
-# What an image's build needs beyond the base layer: git and its HTTPS libraries for the agent, and
+# What an image's build needs beyond the base layer: git, curl and their HTTPS libraries for the agent, and
 # erofs-utils for the build itself, as apt would download them onto that layer, each pinned by its
 # path in the Ubuntu archive and the SHA-256 of what was downloaded.
 rm -f root/etc/resolv.conf
@@ -113,7 +113,7 @@ pins() {
 }
 {
 	echo '{"guest":['
-	pins git
+	pins git curl
 	echo '],"build":['
 	pins erofs-utils
 	echo '],"toolchain":['
