@@ -600,9 +600,19 @@ export async function runWork(
 					+ "paths as Markdown images in result.report. "
 					+ "Do not commit or push unless the authorized brief specifically requests it.",
 			// Chopin's tools come from the bridge in the run's microVM, through its proxy; an
-			// investigation's upload_image_file reads an image in the guest's repository.
-			mcpServers() {
+			// investigation's upload_image_file reads an image in the guest's repository. Copilot CLI
+			// in ACP mode refuses a client's stdio server, so it reaches Chopin's own run-scoped MCP
+			// endpoint over HTTP through the same proxy instead, with the run token the bridge holds.
+			mcpServers(http) {
 				let name = implementation ? "chopin-implementation" : "chopin-investigation";
+				if (http && copilotAgent(options.command)) {
+					return [{
+						name,
+						type: "http" as const,
+						url: `${options.url}/connector/mcp`,
+						headers: [{ name: "Authorization", value: `Bearer ${claim.runToken}` }],
+					}];
+				}
 				return [{
 					name,
 					...options.sandbox.bridge,
