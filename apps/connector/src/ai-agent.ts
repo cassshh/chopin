@@ -263,10 +263,15 @@ function count(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
+/** The groups Copilot's model picker sorts models into (`model_picker_category`). */
+export const COPILOT_MODEL_CATEGORIES = ["powerful", "versatile", "lightweight"] as const;
+
 /**
- * The model from Copilot's `/models` answer that a Copilot CLI agent runs on: `preferred` when the
- * list has it, else Copilot's default chat model, else the first chat model with tool calls that
- * the person's picker offers. Undefined when the list has none.
+ * The model from Copilot's `/models` answer that a Copilot CLI agent runs on, among the chat models
+ * with tool calls that the person's picker offers: `preferred` when the list has it, or, when
+ * `preferred` names a picker category (`powerful`, `versatile`, `lightweight`), the first model
+ * Copilot lists in it; else a model Copilot marks as its chat default; else the first it lists.
+ * Undefined when the list has none.
  */
 export function chooseCopilotModel(list: unknown, preferred?: string): CopilotModel | undefined {
 	let data = record(list)?.data;
@@ -298,10 +303,16 @@ export function chooseCopilotModel(list: unknown, preferred?: string): CopilotMo
 		if (maxPromptTokens) chosen.maxPromptTokens = maxPromptTokens;
 		if (maxOutputTokens) chosen.maxOutputTokens = maxOutputTokens;
 		if (supports?.vision === true) chosen.vision = true;
-		return [{ chosen, default: model.is_chat_default === true }];
+		return [{
+			chosen,
+			default: model.is_chat_default === true,
+			category: model.model_picker_category,
+		}];
 	});
+	let category = COPILOT_MODEL_CATEGORIES.find(name => name === preferred?.toLowerCase());
 	return (
 		usable.find(item => preferred && item.chosen.id === preferred)
+			?? usable.find(item => category && item.category === category)
 			?? usable.find(item => item.default)
 			?? usable[0]
 	)?.chosen;
@@ -407,7 +418,7 @@ export function agentAiEnvironment(options: {
 	home: string;
 	providers: readonly AiProviderGrant[];
 	relayed: Pick<RelayedLaunch, "baseUrls" | "catalogUrl">;
-	/** For a Copilot CLI agent: the Copilot model it runs on, unless the owner's `--env` names one. */
+	/** For a Copilot CLI agent: the Copilot model it runs on (see `chooseCopilotModel`). */
 	copilotModel?: CopilotModel;
 }): Record<string, string> {
 	let { home, providers, relayed } = options;

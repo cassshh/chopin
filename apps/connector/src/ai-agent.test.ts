@@ -295,6 +295,25 @@ test("runs Copilot CLI on the owner's model when Copilot offers it, else on Copi
 	// A model the owner named that Copilot doesn't offer them gives way to the default.
 	expect(chooseCopilotModel(list, "hidden")?.id).toBe("sonnet");
 	expect(chooseCopilotModel({ data: [model("first"), model("second")] })?.id).toBe("first");
+	// A picker category picks the first model Copilot lists in it.
+	let categorized = {
+		data: [
+			model("haiku", { model_picker_category: "lightweight" }),
+			model("opus", { model_picker_category: "powerful" }),
+			model("opus-hidden", { model_picker_category: "powerful", model_picker_enabled: false }),
+			model("sonnet", { model_picker_category: "versatile" }),
+			model("gpt", { model_picker_category: "powerful" }),
+		],
+	};
+	expect(chooseCopilotModel(categorized)?.id).toBe("haiku");
+	expect(chooseCopilotModel(categorized, "powerful")?.id).toBe("opus");
+	expect(chooseCopilotModel(categorized, "Versatile")?.id).toBe("sonnet");
+	expect(chooseCopilotModel(categorized, "lightweight")?.id).toBe("haiku");
+	expect(chooseCopilotModel(categorized, "gpt")?.id).toBe("gpt");
+	// A category the list has no model in, or a word that is none, gives way as an unknown model does.
+	expect(chooseCopilotModel({ data: [model("first"), model("second")] }, "powerful")?.id)
+		.toBe("first");
+	expect(chooseCopilotModel(categorized, "strongest")?.id).toBe("haiku");
 	expect(chooseCopilotModel({ data: [] })).toBeUndefined();
 	expect(chooseCopilotModel("nonsense")).toBeUndefined();
 });

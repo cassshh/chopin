@@ -123,9 +123,9 @@ class AiLaunchFailed extends Error {
 
 /**
  * The Copilot model a Copilot CLI agent runs on, from Copilot's model list asked through the relay
- * with the launch's stand-in: the owner's `COPILOT_MODEL` when Copilot offers it, else Copilot's
- * default. Copilot CLI with a custom provider has no model of its own, so a list that can't be read
- * or offers none starts no agent.
+ * with the launch's stand-in, as the owner's `COPILOT_MODEL` (a model or a picker category) asks
+ * (see `chooseCopilotModel`). Copilot CLI with a custom provider has no model of its own, so a list
+ * that can't be read or offers none starts no agent.
  */
 async function copilotModelFor(
 	baseUrl: string,
