@@ -20,7 +20,13 @@ import type { GitHubGrantRequest, RunAiLaunch } from "./machine";
 import { endMachineAiLaunch, machineAiLaunch, NoAiAccount } from "./machine";
 import { type AiRelay, type RelayedLaunch, startAiRelay } from "./ai-relay";
 import { keepAiLaunch, type KeptAiLaunch } from "./ai-launch";
-import { agentAiEnvironment, managedEnvironment } from "./ai-agent";
+import {
+	agentAiEnvironment,
+	chooseCopilotModel,
+	copilotAgent,
+	type CopilotModel,
+	managedEnvironment,
+} from "./ai-agent";
 import { type McpTokenFile, mcpTokenFile } from "./mcp-token";
 import { AgentTimedOut, runAgent, timedOut } from "./acp";
 import type { AgentInfo } from "./acp";
@@ -113,6 +119,45 @@ type Options = {
 /** Chopin could not give a run its AI launch: the run starts no agent, and its end says why. */
 class AiLaunchFailed extends Error {
 	override name = "AiLaunchFailed";
+}
+
+/**
+ * The Copilot model a Copilot CLI agent runs on, from Copilot's model list asked through the relay
+ * with the launch's stand-in, as the owner's `COPILOT_MODEL` (a model or a picker category) asks
+ * (see `chooseCopilotModel`). Copilot CLI with a custom provider has no model of its own, so a list
+ * that can't be read or offers none starts no agent.
+ */
+async function copilotModelFor(
+	baseUrl: string,
+	placeholder: string,
+	preferred: string | undefined,
+	signal: AbortSignal,
+): Promise<CopilotModel> {
+	let list: unknown;
+	try {
+		let response = await fetch(`${baseUrl}/models`, {
+			headers: { authorization: `Bearer ${placeholder}`, "copilot-integration-id": "vscode-chat" },
+			signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+		});
+		if (!response.ok) {
+			await response.body?.cancel().catch(() => {});
+			throw new Error(`Copilot answered ${response.status}`);
+		}
+		list = await response.json();
+	} catch (error) {
+		if (signal.aborted) throw error;
+		throw new AiLaunchFailed(
+			"Chopin couldn't list this run's Copilot models for Copilot CLI. Start it again in a moment.",
+			{ cause: error },
+		);
+	}
+	let model = chooseCopilotModel(list, preferred);
+	if (!model) {
+		throw new AiLaunchFailed(
+			"Copilot offers this run no chat model Copilot CLI can use, so it didn't start.",
+		);
+	}
+	return model;
 }
 
 /** How long the end of a run's AI launch may take before it is left to its deadline. */
@@ -460,11 +505,23 @@ export async function runWork(
 			agentHome = agentFolder(path);
 			await rm(agentHome, { recursive: true, force: true });
 			await mkdir(agentHome, { recursive: true, mode: 0o700 });
+			let copilot = launched.providers.find(grant => grant.provider === "github-copilot");
+			let copilotUrl = relayed.baseUrls["github-copilot"];
+			let copilotModel: CopilotModel | undefined;
+			if (copilotAgent(options.command) && copilot && copilotUrl) {
+				copilotModel = await copilotModelFor(
+					copilotUrl,
+					copilot.placeholder,
+					options.env?.COPILOT_MODEL,
+					abort.signal,
+				);
+			}
 			agentAi = agentAiEnvironment({
 				command: options.command,
 				home: agentHome,
 				providers: launched.providers,
 				relayed,
+				...(copilotModel ? { copilotModel } : {}),
 			});
 			if (options.agentStore) {
 				keepSessionsIn(options.agentStore, agentAi.ATOMIC_CODING_AGENT_DIR!, output);
@@ -543,9 +600,19 @@ export async function runWork(
 					+ "paths as Markdown images in result.report. "
 					+ "Do not commit or push unless the authorized brief specifically requests it.",
 			// Chopin's tools come from the bridge in the run's microVM, through its proxy; an
-			// investigation's upload_image_file reads an image in the guest's repository.
-			mcpServers() {
+			// investigation's upload_image_file reads an image in the guest's repository. Copilot CLI
+			// in ACP mode refuses a client's stdio server, so it reaches Chopin's own run-scoped MCP
+			// endpoint over HTTP through the same proxy instead, with the run token the bridge holds.
+			mcpServers(http) {
 				let name = implementation ? "chopin-implementation" : "chopin-investigation";
+				if (http && copilotAgent(options.command)) {
+					return [{
+						name,
+						type: "http" as const,
+						url: `${options.url}/connector/mcp`,
+						headers: [{ name: "Authorization", value: `Bearer ${claim.runToken}` }],
+					}];
+				}
 				return [{
 					name,
 					...options.sandbox.bridge,

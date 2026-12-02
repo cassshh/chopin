@@ -223,12 +223,16 @@ test("your computer: one copied command installs chopin, which pairs only a mach
 	// By default this server's own connector runs in the terminal; no service is installed.
 	let service = dialog.getByRole("switch", { name: "Install as a service", exact: true });
 	await expect(service).toHaveAttribute("aria-checked", "false");
-	await expect.poll(command).toBe(connectorScriptCommand(origin, findAgent("copilot")));
+	await expect.poll(command).toBe(connectorScriptCommand(origin, findAgent("copilot"), "powerful"));
 	await expect.poll(command).not.toContain("--install-service");
 	// Windows has no connector command: the release this server recommends, in the terminal.
 	await dialog.getByRole("button", { name: "Windows", exact: true }).click();
 	await expect.poll(command).toBe(
-		setupCommand(origin, "powershell", findAgent("copilot"), { background: false, version }),
+		setupCommand(origin, "powershell", findAgent("copilot"), {
+			background: false,
+			version,
+			model: "powerful",
+		}),
 	);
 	await picker.selectOption({ label: "Atomic" });
 	await expect.poll(command).toBe(
@@ -238,7 +242,7 @@ test("your computer: one copied command installs chopin, which pairs only a mach
 	// A Mac always runs this server's connector: the released chopin has no microVMs for it, so
 	// there is no service to choose.
 	await dialog.getByRole("button", { name: "macOS", exact: true }).click();
-	await expect.poll(command).toBe(connectorScriptCommand(origin, findAgent("copilot")));
+	await expect.poll(command).toBe(connectorScriptCommand(origin, findAgent("copilot"), "powerful"));
 	await expect(service).toBeDisabled();
 	await expect(service).toHaveAttribute("aria-checked", "false");
 	await expect(dialog.getByText(/^The released chopin has no microVMs for a Mac yet/))
@@ -249,10 +253,14 @@ test("your computer: one copied command installs chopin, which pairs only a mach
 	await service.click();
 	await expect(service).toHaveAttribute("aria-checked", "true");
 	await expect.poll(command).toBe(
-		setupCommand(origin, "sh", findAgent("copilot"), { background: true, version }),
+		setupCommand(origin, "sh", findAgent("copilot"), {
+			background: true,
+			version,
+			model: "powerful",
+		}),
 	);
 	await service.click();
-	await expect.poll(command).toBe(connectorScriptCommand(origin, findAgent("copilot")));
+	await expect.poll(command).toBe(connectorScriptCommand(origin, findAgent("copilot"), "powerful"));
 	await dialog.getByRole("button", { name: "macOS", exact: true }).click();
 
 	// What the machine needs reads as one line: chopin installs the agent in its microVMs, which
@@ -368,7 +376,12 @@ test("server or VM: a generated script with its single-use key, which pairs only
 	let version = (await (await page.request.get("/api/connector/version")).json()).version as string;
 	// The installer is pinned to the release this server recommends.
 	expect(command).toBe(
-		setupCommand(origin, "sh", findAgent("copilot"), { key: key!, name: "ci-runner", version }),
+		setupCommand(origin, "sh", findAgent("copilot"), {
+			key: key!,
+			name: "ci-runner",
+			version,
+			model: "powerful",
+		}),
 	);
 	expect(command).toContain(` CHOPIN_VERSION=${version} `);
 	expect(command).toContain(" connect --name ci-runner --install-service ");
@@ -379,9 +392,17 @@ test("server or VM: a generated script with its single-use key, which pairs only
 				key: key!,
 				name: "ci-runner",
 				version,
+				model: "powerful",
 			}),
 		);
 	await page.getByRole("button", { name: "Linux", exact: true }).click();
+	// Copilot CLI's model group goes into the command as its own COPILOT_MODEL, Powerful unless chosen.
+	let model = page.getByRole("combobox", { name: "Model", exact: true });
+	await expect(model).toHaveValue("powerful");
+	await model.selectOption("versatile");
+	await expect.poll(async () => (await shown()).text).toContain(" --env COPILOT_MODEL=versatile");
+	await model.selectOption("powerful");
+	await expect.poll(async () => (await shown()).text).toContain(" --env COPILOT_MODEL=powerful");
 	// The key stays out of the address and the browser's storage.
 	expect(page.url()).not.toContain(key!);
 	let stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));

@@ -70,6 +70,21 @@ test("this server's own connector, downloaded and run with Bun, for the agent ch
 	);
 });
 
+test("GitHub Copilot CLI is told its model group as Copilot CLI's own COPILOT_MODEL, and no other agent is", () => {
+	let copilot = findAgent("copilot");
+	expect(connectorScriptCommand(ORIGIN, copilot, "powerful")).toEndWith(
+		"~/.chopin/connector.js connect --agent copilot --env COPILOT_MODEL=powerful",
+	);
+	expect(setupCommand(ORIGIN, "sh", copilot, { model: "versatile", background: true }))
+		.toEndWith("connect --install-service --agent copilot --env COPILOT_MODEL=versatile");
+	expect(setupCommand(ORIGIN, "powershell", copilot, { model: "lightweight" }))
+		.toEndWith("connect --install-service --agent copilot --env COPILOT_MODEL=lightweight");
+	expect(connectorScriptCommand(ORIGIN, findAgent("atomic"), "powerful")).toEndWith(
+		"connect --agent atomic",
+	);
+	expect(connectArguments(copilot, "sh", false)).toBe("connect --agent copilot");
+});
+
 test("one PowerShell command: the key in the session only, on a line PSReadLine keeps out of its history file", () => {
 	let copilot = findAgent("copilot");
 	let installer =

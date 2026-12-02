@@ -6,11 +6,13 @@ import {
 	AgentChoice,
 	Command,
 	foreground,
+	ModelChoice,
 	Needs,
 	Setting,
 	shellPlace,
 	SystemChoice,
 	useAgent,
+	useCopilotModel,
 	useSystem,
 } from "./machine-setup";
 import { useRecommendedVersion } from "./machines";
@@ -163,6 +165,7 @@ export function AddServerPage() {
 	let [saved] = useState(storedSettings);
 	let [system, setSystem] = useSystem(saved.system);
 	let { agent, options, choose } = useAgent("server");
+	let { model, choose: chooseModel } = useCopilotModel();
 	let [background, setBackground] = useState(saved.background ?? true);
 	let recommended = useRecommendedVersion();
 	let [autoRun, setAutoRun] = useState(saved.autoRun ?? false);
@@ -191,6 +194,7 @@ export function AddServerPage() {
 					<div className="machines-setting">
 						<AgentChoice agent={agent} onChange={choose} options={options} />
 						<Needs agent={agent} system={system} />
+						{builtIn?.id === "copilot" && <ModelChoice model={model} onChange={chooseModel} />}
 					</div>
 					{builtIn && (
 						<Setting
@@ -257,6 +261,7 @@ export function AddServerPage() {
 									})!
 									: setupCommand(location.origin, shell, builtIn!, {
 										...(recommended ? { version: recommended } : {}),
+										model,
 										key: pairing.key,
 										background: runsInBackground,
 										name,

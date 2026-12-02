@@ -16,6 +16,7 @@ import {
 	agentOptions,
 	chosenAgent,
 	connectorScriptCommand,
+	COPILOT_MODEL_GROUPS,
 	guessSystem,
 	isSetupAgent,
 	runsAsService,
@@ -28,7 +29,7 @@ import {
 import type { KeyboardEvent, ReactNode } from "react";
 import type { CodingAgent, SetupAgent } from "@chopin/protocol/agents";
 import type { NavigationDialogMotion } from "../navigation-dialog";
-import type { AgentOption, SetupShell, SetupSystem } from "./setup-commands";
+import type { AgentOption, CopilotModelGroup, SetupShell, SetupSystem } from "./setup-commands";
 
 /** A browser may wrap after a hyphen, so each flag, such as --install-service, is kept whole. */
 function flagsWhole(line: string) {
@@ -224,6 +225,53 @@ export function AgentChoice(
 				{options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
 			</select>
 		</div>
+	);
+}
+
+const COPILOT_MODEL_KEY = "chopin:machines:copilot-model";
+
+/**
+ * The group of Copilot's models a GitHub Copilot CLI machine runs work on: the person's own last
+ * pick, remembered in this browser, else Powerful.
+ */
+export function useCopilotModel() {
+	let [picked, setPicked] = useState(() => safeLocalStorage.getItem(COPILOT_MODEL_KEY));
+	let model = COPILOT_MODEL_GROUPS.find(group => group.id === picked)?.id ?? "powerful";
+	let choose = (id: CopilotModelGroup) => {
+		safeLocalStorage.setItem(COPILOT_MODEL_KEY, id);
+		setPicked(id);
+	};
+	return { model, choose };
+}
+
+/** Which of Copilot's model groups a GitHub Copilot CLI agent runs on, and how to name one exactly. */
+export function ModelChoice(
+	{ model, onChange }: { model: CopilotModelGroup; onChange: (id: CopilotModelGroup) => void },
+) {
+	let pickerId = useId();
+	let hintId = useId();
+	return (
+		<>
+			<div className="machines-agent">
+				<label htmlFor={pickerId}>Model</label>
+				<select
+					aria-describedby={hintId}
+					className="field"
+					id={pickerId}
+					onChange={event => onChange(event.currentTarget.value as CopilotModelGroup)}
+					value={model}
+				>
+					{COPILOT_MODEL_GROUPS.map(group => (
+						<option key={group.id} value={group.id}>{group.name}</option>
+					))}
+				</select>
+			</div>
+			<p className="machines-detail" id={hintId}>
+				Work runs on the first model in this group that Copilot offers whoever starts it. For an
+				exact model, change <code>COPILOT_MODEL</code> in the command to its ID, such as{" "}
+				<code>claude-opus-5.5</code>.
+			</p>
+		</>
 	);
 }
 
@@ -454,6 +502,7 @@ export function AddComputerDialog(
 	let login = useLogin();
 	let [system, setSystem] = useSystem();
 	let { agent, options, choose } = useAgent("computer");
+	let { model, choose: chooseModel } = useCopilotModel();
 	let recommended = useRecommendedVersion();
 	let [service, setService] = useState(false);
 	let shell = shellFor(system);
@@ -462,11 +511,13 @@ export function AddComputerDialog(
 	let mac = system === "macos";
 	let asService = unattended && service && !mac;
 	let script = !!builtIn && !asService && shell === "sh";
+	let copilot = builtIn?.id === "copilot";
 	let command = !builtIn
 		? setupAgentCommand(agent as SetupAgent, system, { origin: location.origin }) ?? ""
 		: script
-		? connectorScriptCommand(location.origin, builtIn)
+		? connectorScriptCommand(location.origin, builtIn, model)
 		: setupCommand(location.origin, shell, builtIn, {
+			model,
 			background: asService,
 			...(recommended ? { version: recommended } : {}),
 		});
@@ -492,6 +543,7 @@ export function AddComputerDialog(
 				<div className="machines-dialog-agent">
 					<AgentChoice agent={agent} onChange={choose} options={options} />
 					<Needs agent={agent} system={system} />
+					{copilot && <ModelChoice model={model} onChange={chooseModel} />}
 				</div>
 				{builtIn && (
 					<Setting
