@@ -24,9 +24,28 @@ function words(list: string[], shell: SetupShell): string {
 	return list.map(word => quote(word, shell)).join(" ");
 }
 
-/** What follows `chopin connect` for this agent, short of the service: `--agent` and its id. */
-export function agentArguments(agent: CodingAgent): string[] {
-	return ["--agent", agent.id];
+/**
+ * The groups of Copilot's model picker a GitHub Copilot CLI agent can be told to run on, strongest
+ * first. The connector gives a run the first model Copilot offers its person in the group.
+ */
+export const COPILOT_MODEL_GROUPS = [
+	{ id: "powerful", name: "Powerful" },
+	{ id: "versatile", name: "Versatile" },
+	{ id: "lightweight", name: "Lightweight" },
+] as const;
+
+export type CopilotModelGroup = (typeof COPILOT_MODEL_GROUPS)[number]["id"];
+
+/**
+ * What follows `chopin connect` for this agent, short of the service: `--agent` and its id, and for
+ * GitHub Copilot CLI the model group it runs on, as Copilot CLI's own `COPILOT_MODEL`.
+ */
+export function agentArguments(agent: CodingAgent, model?: CopilotModelGroup): string[] {
+	return [
+		"--agent",
+		agent.id,
+		...(model && agent.id === "copilot" ? ["--env", `COPILOT_MODEL=${model}`] : []),
+	];
 }
 
 /**
@@ -48,13 +67,14 @@ export function connectArguments(
 	shell: SetupShell,
 	background = runsAsService(agent),
 	name?: string,
+	model?: CopilotModelGroup,
 ): string {
 	let label = name?.trim();
 	return [
 		"connect",
 		...(label ? [`--name ${quote(label, shell)}`] : []),
 		...(background ? ["--install-service"] : []),
-		words(agentArguments(agent), shell),
+		words(agentArguments(agent, model), shell),
 	].join(" ");
 }
 
@@ -122,15 +142,17 @@ export function setupCommand(
 	origin: string,
 	shell: SetupShell,
 	agent: CodingAgent,
-	{ key, background, name, version }: {
+	{ key, background, name, version, model }: {
 		key?: string;
 		background?: boolean;
 		name?: string;
 		/** The chopin release to install, as this server recommends it; the newest release if none. */
 		version?: string;
+		/** For GitHub Copilot CLI: the group of Copilot's models it runs on. */
+		model?: CopilotModelGroup;
 	} = {},
 ): string {
-	let connect = connectArguments(agent, shell, background, name);
+	let connect = connectArguments(agent, shell, background, name, model);
 	if (shell === "powershell") {
 		return [
 			[
@@ -158,11 +180,15 @@ export function setupCommand(
  * only; Bun runs it, and must load neither the current folder's .env (it could redirect pairing)
  * nor its bunfig.toml (it could run code).
  */
-export function connectorScriptCommand(origin: string, agent: CodingAgent): string {
+export function connectorScriptCommand(
+	origin: string,
+	agent: CodingAgent,
+	model?: CopilotModelGroup,
+): string {
 	let url = quote(origin, "sh");
 	return `mkdir -p ~/.chopin && curl -fsSL ${url}/connector.js -o ~/.chopin/connector.js && \\\n`
 		+ `  CHOPIN_URL=${url} bun --no-env-file --config=/dev/null ~/.chopin/connector.js connect `
-		+ words(agentArguments(agent), "sh");
+		+ words(agentArguments(agent, model), "sh");
 }
 
 /**
