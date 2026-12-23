@@ -10,7 +10,7 @@
  * never shown here: an accepted one renders through its `<Decision>`.
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpIcon, CheckIcon, ChevronIcon, EllipsisIcon, LinkIcon } from "@chopin/icons";
 
 import { limits } from "@chopin/dialect";
@@ -368,7 +368,9 @@ function Composer({
 
 	// Whoever is typing stops being told about the moment this goes away, so
 	// an unmount does not leave a caret blinking in somebody else's card.
-	useEffect(() => () => onTyping?.(false), [onTyping]);
+	// An effect event, so a parent's new callback on each render doesn't run the cleanup.
+	let stopTyping = useEffectEvent(() => onTyping?.(false));
+	useEffect(() => () => stopTyping(), []);
 
 	let change = (value: string, at: number) => {
 		let found = mention(value, at);

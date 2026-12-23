@@ -1,6 +1,35 @@
 /** A comment sent to Chopin on a server that runs without one is kept, and says so. */
 import { content, expect, test } from "./room";
 
+test("someone else's reply leaves a half-typed reply shown as being written", async ({ join, seed }) => {
+	await seed("# Two writers\nThe harp needs new strings.\n");
+	let ana = await join("ana");
+	await content(ana).locator("p").first().selectText();
+	await ana.getByRole("button", { name: "Comment on this passage", exact: true }).click();
+	let card = ana.getByRole("dialog", { name: "New comment" });
+	await card.getByRole("textbox", { name: "Comment" }).fill("Which strings?");
+	await card.getByRole("button", { name: "Post comment", exact: true }).click();
+
+	let bo = await join("bo");
+	let [hers, his] = await Promise.all([ana, bo].map(async page => {
+		await page.getByRole("button", { name: /^Comment on “.*”\. / }).click();
+		return page.getByRole("dialog", { name: "Comment thread" });
+	}));
+	await hers!.getByRole("textbox", { name: "Reply" }).pressSequentially("All of");
+	await expect(his!.getByText("ana is writing…")).toBeVisible();
+
+	await his!.getByRole("textbox", { name: "Reply" }).fill("The low ones?");
+	await his!.getByRole("textbox", { name: "Reply" }).press("Enter");
+	await expect(hers!.getByText("The low ones?")).toBeVisible();
+	// Long enough for a frame Ana's re-render sent to reach Bo.
+	await expect(his!.getByText("ana is writing…")).toBeVisible();
+
+	// Closing the card still says she stopped.
+	await ana.keyboard.press("Escape");
+	await expect(hers!).toBeHidden();
+	await expect(his!.getByText("ana is writing…")).toBeHidden();
+});
+
 test("a comment sent to Chopin with no Planner running is saved and says Chopin isn't running", async ({ join, seed }) => {
 	await seed("# No Planner\nThe harp needs new strings.\n");
 	let page = await join("ana");
