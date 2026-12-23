@@ -1,6 +1,7 @@
 /** Reachable table actions for compact and coarse-pointer layouts. */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { currentViewport } from "@chopin/viewport";
 import {
 	$getTableCellNodeFromLexicalNode,
 	$getTableColumnIndexFromTableCellNode,
@@ -42,6 +43,8 @@ export function TableActionToolbar(
 	let [position, setPosition] = useState<TableActionDockPlacement>();
 	let [group, setGroup] = useState<TableActionGroup>("add");
 	let surface = useRef<HTMLDivElement>(null);
+	/** What was last scrolled clear of the dock, and the screen it was on. */
+	let revealed = useRef<{ target: string; width: number; height: number }>(undefined);
 
 	let sync = useCallback(() => {
 		if (disabled) return setSelected(undefined);
@@ -82,7 +85,7 @@ export function TableActionToolbar(
 	let place = useCallback(() => {
 		let element = surface.current;
 		let cell = selected && editor.getElementByKey(selected.cell);
-		if (!element || !cell) return;
+		if (!element || !selected || !cell) return;
 		// Above a phone's docked formatting, so the sheet never covers Undo after a table goes in.
 		let viewport = aboveDock(editorSurfaceViewport(editor));
 		let width = Math.max(0, viewport.width - 16);
@@ -104,13 +107,24 @@ export function TableActionToolbar(
 				? current
 				: dock
 		);
+		// Scrolls and other people's edits only move the dock: scrolling back would trap the reader.
+		let target = `${selected.cell}:${selected.row}:${selected.column}:${group}`;
+		let screen = currentViewport();
+		let last = revealed.current;
+		revealed.current = { target, width: screen.width, height: screen.height };
+		if (last?.target === target && screen.width >= last.width && screen.height >= last.height) {
+			return;
+		}
 		let cellBox = cell.getBoundingClientRect();
 		if (cellBox.bottom > dock.top - 8 || cellBox.top < viewport.top + 8) {
 			cell.scrollIntoView({ block: "center", inline: "nearest" });
 		}
-	}, [editor, selected]);
+	}, [editor, group, selected]);
 
-	useLayoutEffect(place, [group, place]);
+	useLayoutEffect(() => {
+		if (!selected) revealed.current = undefined;
+		place();
+	}, [place, selected]);
 
 	useEffect(() => {
 		if (!selected) return;

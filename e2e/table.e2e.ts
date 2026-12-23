@@ -480,6 +480,26 @@ test("touch table action groups are labelled, reachable, and clear of the select
 	await expect(page.locator("[data-plan-rail]")).not.toBeVisible();
 });
 
+test("scrolling away from a selected table cell is not undone", async ({ join, seed }) => {
+	await seed(`${TABLE}\n${"Padding paragraph.\n\n".repeat(60)}`);
+	let page = await join("ana", {
+		hasTouch: true,
+		isMobile: true,
+		viewport: { width: 390, height: 844 },
+	});
+	await touchToolbar(page);
+
+	let cell = content(page).locator("td").first();
+	await content(page).locator("p").last().evaluate(node => node.scrollIntoView({ block: "end" }));
+	// The jump back happens on a frame after the scroll.
+	await page.waitForTimeout(500);
+	await expect(cell).not.toBeInViewport();
+
+	// A shorter screen, as when a keyboard opens, still brings the cell back.
+	await page.setViewportSize({ width: 390, height: 500 });
+	await expect(cell).toBeInViewport();
+});
+
 test("a compact fine-pointer table keeps drag grips and actions reachable", async ({ join, seed }) => {
 	await seed(WIDE_TABLE);
 	let page = await join("ana", { viewport: { width: 390, height: 844 } });
