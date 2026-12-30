@@ -258,7 +258,6 @@ function DiagramView({
 				litNodes.add(edge.to);
 			}
 		}
-		svg.classList.toggle("is-dim", active !== null);
 		for (let element of svg.querySelectorAll<SVGElement>("[data-sc-node], [data-sc-edge]")) {
 			let nodeId = element.getAttribute("data-sc-node");
 			let edgeId = element.getAttribute("data-sc-edge");
@@ -383,7 +382,9 @@ function DiagramView({
 						"--sc-display-width": zoom === null ? `min(100%, ${width}px)` : `${width * zoom}px`,
 						"--sc-from": animated ? playingFrom ?? 0 : 0,
 					} as CSSProperties}
-					className={`sc-svg${animated ? "" : " sc-still"}${step !== null ? " sc-stepping" : ""}`}
+					className={`sc-svg${animated ? "" : " sc-still"}${step !== null ? " sc-stepping" : ""}${
+						active !== null ? " is-dim" : ""
+					}`}
 					viewBox={result.viewBox.join(" ")}
 					role={interactive ? "group" : "img"}
 					aria-labelledby={`${titleId} ${descriptionId}`}

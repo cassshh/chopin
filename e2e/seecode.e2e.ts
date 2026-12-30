@@ -446,8 +446,12 @@ test("diagram controls never move the document, and Restart replays from the fir
 	).first();
 	expect(await last.evaluate(element => getComputedStyle(element).opacity)).toBe("0");
 	await unmoved();
+	// A part selected mid-playback keeps the others dimmed once playback stops.
+	await svg.locator("[data-sc-node]").first().dispatchEvent("click");
+	await expect(svg).toHaveClass(/\bis-dim\b/);
 	await press("Pause diagram");
 	await expect(button("Play diagram")).toBeVisible();
+	await expect(svg).toHaveClass(/\bis-dim\b/);
 	await unmoved();
 	await press("Play diagram");
 	await expect(counter(total)).toBeVisible({ timeout: 10_000 });
