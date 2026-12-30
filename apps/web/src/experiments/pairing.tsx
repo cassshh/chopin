@@ -3,7 +3,7 @@ import { safeSessionStorage } from "@chopin/editor/browser-storage";
 import { useTransitionPresence } from "@chopin/editor/transition-presence";
 import { ArrowLeftIcon, CheckIcon, MachineIcon, RestartIcon } from "@chopin/icons";
 import { InlineNotice } from "@chopin/visuals/inline-notice";
-import { allMachines } from "../machine-summary";
+import { allMachines, machines as liveMachines } from "../machine-summary";
 import { motionImmediately } from "../motion-input";
 import { AddServerPage } from "./add-server";
 import { experimentRequest } from "./api";
@@ -215,19 +215,28 @@ const FOLLOW_TRIES = 10;
  */
 function ConnectedMachines({ label }: { label: string }) {
 	let machines = useMachines();
-	let retry = machines.retry;
 	let tries = useRef(0);
 	// Newest first, so the first of that name is the one just paired.
 	let machine = machines.machines?.find(value => value.label === label);
 	let waiting = !!machines.machines && !machine?.connected;
 	useEffect(() => {
-		if (!waiting || tries.current >= FOLLOW_TRIES) return;
-		let timer = window.setTimeout(() => {
-			tries.current++;
-			retry();
-		}, FOLLOW_MS);
-		return () => window.clearTimeout(timer);
-	}, [waiting, machines.machines, retry]);
+		if (!waiting) return;
+		let stopped = false;
+		let timer: number | undefined;
+		// Chained on the request, not on its answer: one that says nothing new changes no state.
+		let follow = () => {
+			if (stopped || tries.current >= FOLLOW_TRIES) return;
+			timer = window.setTimeout(() => {
+				tries.current++;
+				void liveMachines.load().then(follow);
+			}, FOLLOW_MS);
+		};
+		follow();
+		return () => {
+			stopped = true;
+			window.clearTimeout(timer);
+		};
+	}, [waiting]);
 	let owner = useOwner();
 	return <YourMachines owner={owner} machines={machines} />;
 }
